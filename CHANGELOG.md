@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.0.2 — Desbloqueio após gerar grades
+
+### Corrigido
+- Botões de atualização e demais controles restaurados ao encerrar a busca.
+- Aviso de resultado único, dispensável e temporário.
+
 ## 1.0.1 — Seletores de ofertas
 
 ### Corrigido

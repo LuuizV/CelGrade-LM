@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.0.2",
+    "date": "2026-11-30",
+    "title": "Desbloqueio após gerar grades",
+    "changes": {
+      "Corrigido": [
+        "Os botões de atualização voltam a funcionar após a busca.",
+        "O resultado da geração aparece em um único aviso, que pode ser fechado e some automaticamente."
+      ]
+    }
+  },
+  {
     "version": "1.0.1",
     "date": "2026-11-30",
     "title": "Correção dos seletores de ofertas",

@@ -298,6 +298,7 @@ function render() {
     lastRenderedPage=page;
 }
 let cancelDesktopSearch: (() => void) | undefined;
+const controlsDisabledForSearch = new Set<HTMLElement>();
 function renderSchedule() {
     const plans = db.plans.filter(p => p.period === period);
     if (!plan())
@@ -503,7 +504,10 @@ async function exportSchedule(format:'pdf'|'docx') {
 }
 function showSearchControls() {
     for (const control of $$('button,select')) {
-        if (control.id !== 'plans' && control.id !== 'view' && !control.closest('.generation-progress')) control.setAttribute('disabled', 'true');
+        if (control.id === 'plans' || control.id === 'view' || control.id === 'notice-close' ||
+            control.closest('.generation-progress') || control.hasAttribute('disabled')) continue;
+        controlsDisabledForSearch.add(control);
+        control.setAttribute('disabled', 'true');
     }
     const cancel = $('#cancel-generation');
     cancel.hidden = false;
@@ -592,7 +596,14 @@ function generationProgress(cancel: () => void) {
             followup.classList.toggle('bad',bad);
             followup.querySelector('summary strong')!.textContent = bad ? 'Busca encerrada' :
                 count > 1 ? 'Busca concluída · melhoria salva' : 'Busca encerrada';
-            followup.querySelector('button')!.remove();
+            const dismiss = followup.querySelector('button')!;
+            dismiss.textContent = 'Fechar aviso';
+            const expiry = window.setTimeout(() => followup.remove(), bad ? 12000 : 8000);
+            dismiss.onclick = () => {
+                window.clearTimeout(expiry);
+                followup.remove();
+                $('#generate').focus();
+            };
             draw();
         }
     };
@@ -611,7 +622,6 @@ async function generateDesktop(
     let saveError: unknown;
     const seen = new Set(db.plans.filter(p => p.period === period).map(Core.signature));
     const base = plan()?.id ?? '';
-    const periodControl = $('#period');
     const progress = generationProgress(() => cancelDesktopSearch?.());
     cancelDesktopSearch = () => {
         cancelled = true;
@@ -682,11 +692,11 @@ async function generateDesktop(
         unsubscribe();
         cancelDesktopSearch = undefined;
         busy = false;
-        periodControl.removeAttribute('disabled');
+        for (const control of controlsDisabledForSearch) control.removeAttribute('disabled');
+        controlsDisabledForSearch.clear();
         render();
     }
     progress.finish(message, bad, saved);
-    notice(message, bad, true);
 }
 async function generate() {
     if (busy || saving)

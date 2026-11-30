@@ -82,6 +82,7 @@ async function run() {
         assert(followup.visible && !followup.openModal);
         await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
         const result = read();
+        assert(await js("['#app-version','#folder','#notice-close'].every(id => !document.querySelector(id).disabled)"));
         const maximum = await js("document.querySelector('#generation-followup').textContent.includes('Máximo demonstrado')");
         assert.deepEqual(result.plans.slice(0, db.plans.length), db.plans);
         const generated = result.plans.slice(db.plans.length);
@@ -95,6 +96,9 @@ async function run() {
         if (!file) {
             assert(scores.some(q => q.attended === q.total));
             assert(maximum);
+            assert(await js("document.querySelector('#app-version').click(); document.querySelector('#release-history')?.open"));
+            await js("document.querySelector('#release-close').click(); document.querySelector('#generation-followup button').click(); true");
+            assert(await js("!document.querySelector('#generation-followup') && !document.querySelector('#notice').classList.contains('visible')"));
             const previous = result.plans;
             await js("document.querySelector('#generate').click(); document.querySelector('#cancel-generation').click(); true");
             await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
@@ -115,7 +119,9 @@ async function run() {
             await win.loadFile(path.join(appRoot, 'web/index.html'));
             await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
             await js("document.querySelector('#generate').click(); true");
-            await waitFor(() => js("document.querySelector('#notice-text').textContent.includes('Não existe grade')"));
+            await waitFor(() => js("document.querySelector('#generation-followup')?.textContent.includes('Não existe grade')"));
+            assert(await js("!document.querySelector('#app-version').disabled"));
+            await waitFor(() => js("!document.querySelector('#generation-followup')"), 15000);
             assert.equal(read().plans.length, 0);
         }
     } finally {
