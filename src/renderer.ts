@@ -248,6 +248,7 @@ function printDocument(groups: {id: string; title: string; lessons: Lesson[]; af
     const header = '<div class="print-document-header"><div class="print-kicker">PLANEJAMENTO ACADÊMICO</div>' +
         '<h1>Quadro de horários</h1><p>Período letivo ' + esc(period) + ' <span>·</span> ' + esc(p.name) + '</p></div>';
     const sheets = groups.map(g => {
+        const concurrent = days.some((_,day)=>Core.shiftTimes(g.afternoon).some((_,slot)=>lessonList(g.lessons,day,slot).length>1));
         const slotTimes = Core.shiftTimes(g.afternoon);
         const breakSlot = g.afternoon ? 4 : 2;
         const breakLabel = g.afternoon ? '16:30–16:40' : '09:10–09:20';
@@ -271,13 +272,13 @@ function printDocument(groups: {id: string; title: string; lessons: Lesson[]; af
         }).join('');
         const status = mode==='graduate' ? Core.graduateReport(db,p).find(r=>r.id===g.id) : null;
         const note = status && !status.ok ? '<p class="print-group-alert">Atendimento parcial: ' + esc(status.reasons.join('; ')) + '</p>' : '';
-        return '<section class="print-sheet"><div class="print-group-heading"><h2>' + esc(g.title) +
+        return '<section class="print-sheet'+(concurrent?' concurrent-practices':'')+'"><div class="print-group-heading"><h2>' + esc(g.title) +
             '</h2><span>' + esc(period) + '</span></div>' + note +
             '<table class="print-grid"><thead><tr><th scope="col">Horário</th>' +
             days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('') +
             '</tr></thead><tbody>' + rows + '</tbody></table></section>';
     }).join('');
-    return '<div id="print-document" aria-hidden="true">' + header +
+    return '<div id="print-document" aria-hidden="true"'+(sheets.includes('concurrent-practices')?' class="has-practical-overlap"':'')+'>' + header +
         (issues.length ? '<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>' : '') +
         (sheets || '<p>Nenhuma turma ou aula disponível nesta visualização.</p>') + '</div>';
 }

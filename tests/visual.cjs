@@ -37,6 +37,8 @@ async function run(){
  await js("document.querySelector('[data-page=offers]').click();document.querySelector('[data-edit=o1]').click();true");
  await wait("document.querySelector('#editor').open && !document.querySelector('#offer-practice-fields').hidden");
  assert(await js("document.querySelector('#offer-load-total').textContent.includes('4')"));
+ const formFits=await js("(()=>{const total=document.querySelector('#offer-load-total').getBoundingClientRect(),dialog=document.querySelector('#editor').getBoundingClientRect();return total.bottom<=dialog.bottom&&total.top>=dialog.top;})()");
+ assert(formFits,'Total da oferta deve permanecer visível na janela de referência.');
  await shot('oferta');
  assert.deepEqual(failures,[]);
  console.log('PASS: Electron, cartões práticos sem sobreposição, formulário, ícone multirresolução e PDF real.');
