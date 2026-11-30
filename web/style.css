@@ -522,3 +522,6 @@ body:has(#tip:not([hidden])) main{padding-bottom:110px}
 
 .delete-action:disabled{opacity:.45;cursor:not-allowed}
 .delete-action:disabled:hover{background:#fff2ef}
+
+/* Cartões simultâneos reutilizam a estrutura existente, sem esconder informações. */
+.grid td > .lesson + .lesson{margin-top:4px}.grid td > .lesson b,.grid td > .lesson small{overflow-wrap:anywhere}.print-grid td > .print-lesson + .print-lesson{margin-top:3px}

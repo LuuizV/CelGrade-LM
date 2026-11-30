@@ -83,6 +83,8 @@ export type Lesson = {
   room: string;
   locked: boolean;
   kind?: 'normal' | 'practice';
+  /** Identificador da repetição prática dentro de uma oferta, sem associação a alunos. */
+  practiceSession?: 1 | 2;
 };
 export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
@@ -344,8 +346,8 @@ export function validate(d: DB) {
         validationError(row,'Duração','A duração da aula está incorreta.', 'Use uma aula simples ou dupla dentro do mesmo dia.');
       if (l.kind !== undefined && l.kind !== 'normal' && l.kind !== 'practice')
         validationError(row,'Tipo de aula','Tipo de aula inválido.', 'Selecione normal ou prática.');
-      if (lessonKind(l) === 'practice' && isAfternoon(offer))
-        validationError(row,'Turno','Aula prática fora do turno matutino.', 'Selecione uma oferta matutina.');
+      if (l.practiceSession !== undefined && (lessonKind(l)!=='practice' || (l.practiceSession!==1 && l.practiceSession!==2)))
+        validationError(row,'Sessão prática','Identificador de sessão inválido.', 'Restaure um backup consistente.');
       if (typeof l.locked !== 'boolean')
         validationError(row,'Bloco fixo','O cadeado da aula está com um valor incorreto.', 'Restaure uma grade válida ou recrie a aula.');
     }
@@ -368,6 +370,8 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
       issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': aula dupla fora de um bloco permitido.');
     const afternoon = isAfternoon(o);
+    if (afternoon && lessonKind(a)==='practice' && (!focus || focus.has(a.id)))
+      issues.add('Aula prática fora do turno matutino.');
     const teacherAvail = afternoon ? teacherAfternoonAvailable(t) : t.available;
     for (let k = 0; k < a.length && (!focus || focus.has(a.id)); k++) {
       // Salas são sempre consideradas disponíveis no turno vespertino.
@@ -441,8 +445,15 @@ function attendanceOptions(o: Offer, lessons: Lesson[]) {
     return {choices:[] as ReturnType<typeof choice>[],review:false};
   if(!o.splitPractice) return {choices:[choice(lessons)],review:false};
   const half=expected.practice/2;
+  const identified=practical.filter(l=>l.practiceSession!==undefined);
+  if(identified.length===practical.length){
+    const sessions=[1,2].map(id=>practical.filter(l=>l.practiceSession===id));
+    if(sessions.every(ls=>count(ls)===half))
+      return {choices:sessions.map(ls=>choice([...normal,...ls])),review:false};
+    return {choices:[] as ReturnType<typeof choice>[],review:true};
+  }
   // Dois blocos completos representam as duas repetições de forma inequívoca.
-  if(practical.length===2 && practical.every(l=>l.length===half))
+  if(!identified.length && practical.length===2 && practical.every(l=>l.length===half))
     return {choices:practical.map(l=>choice([...normal,l])),review:false};
   // Sem identificação das sessões, não presumir que períodos avulsos sejam intercambiáveis.
   return {choices:[] as ReturnType<typeof choice>[],review:true};
@@ -689,6 +700,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       o: Offer;
       kind: 'normal' | 'practice';
       split: boolean;
+      session?: 1 | 2;
       shift: 0 | 1;
       t: number;
       c: number;
@@ -698,8 +710,13 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       choices: Choice[];
     };
     const tasks: Task[] = [];
-    for (const o of offers) for (const kind of ['normal','practice'] as const) {
-      let remaining = offerLoads(o)[kind] - fixed.filter(l => l.offer === o.id && lessonKind(l) === kind).reduce((n, l) => n + l.length, 0);
+    for (const o of offers) for (const kind of ['normal','practice'] as const) for(const session of (kind==='practice'&&o.splitPractice?[1,2] as const:[undefined])){
+      const split=kind==='practice'&&!!o.splitPractice;
+      const existing=fixed.filter(l=>l.offer===o.id&&lessonKind(l)===kind);
+      if(split&&existing.some(l=>l.practiceSession===undefined))
+        throw Error('Aulas práticas fixas sem identificação de sessão. Destrave os blocos para regenerar.');
+      const targetLoad=offerLoads(o)[kind]/(split?2:1);
+      let remaining=targetLoad-existing.filter(l=>!split||l.practiceSession===session).reduce((n,l)=>n+l.length,0);
       if (remaining < 0)
         throw Error('Aulas fixas excedem a carga de ' + d.subjects.find(s => s.id === o.subject)?.name);
       const shift: 0 | 1 = isAfternoon(o) ? 1 : 0;
@@ -726,7 +743,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
                   choices.push({ start, room, mask, tie: random() });
             }
           }
-        tasks.push({ o, kind, split: kind === 'practice' && !!o.splitPractice && shift === 0, shift, t, c, s: si.get(o.subject)!, length, preferred, choices });
+        tasks.push({ o, kind, split, session, shift, t, c, s: si.get(o.subject)!, length, preferred, choices });
         remaining -= length;
       }
     }
@@ -742,7 +759,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const seen = new Set<string>();
       for (let i = 0; i < tasks.length; i++)
         if (!used[i]) {
-          const task = tasks[i], key = task.o.id + ':' + task.kind + ':' + task.length;
+          const task = tasks[i], key = task.o.id + ':' + task.kind + ':' + task.session + ':' + task.length;
           if (seen.has(key))
             continue;
           seen.add(key);
@@ -785,7 +802,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
         rb[task.shift][ch.room] |= ch.mask;
         for (let k = 0; k < task.length; k++)
           sc[task.s][offset + ch.start + k]++;
-        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room].id, locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const} : {}) });
+        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room].id, locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const, ...(task.session?{practiceSession:task.session}:{})} : {}) });
         if (search(left - 1))
           return true;
         lessons.pop();
@@ -811,5 +828,5 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   }
   throw Error(anyTimeout ? 'Limite de busca atingido; isso não prova que não existe solução.' : 'Não existe grade viável com estas disponibilidades e aulas fixas.');
 }
-export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice']:[])].join(':'))).sort().join('|'); }
+export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice',l.practiceSession??'']:[])].join(':'))).sort().join('|'); }
 export function demo(): DB { const d = empty(); const all = () => Array(30).fill(1); d.rooms = [{ id: 'r1', name: 'Sala 101', available: all() }, { id: 'r2', name: 'Laboratório', available: all() }]; d.teachers = [{ id: 't1', name: 'Ana Oliveira', available: all() }, { id: 't2', name: 'Carlos Santos', available: all() }]; d.subjects = [{ id: 's1', name: 'Algoritmos' }, { id: 's2', name: 'Cálculo I' }, { id: 's3', name: 'Banco de Dados' }]; d.cohorts = [{ id: 'c1', name: 'Computação A', stage: 1, room: 'r1' }, { id: 'c2', name: 'Computação B', stage: 5, room: 'r2' }]; d.offers = [{ id: 'o1', subject: 's1', teacher: 't1', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o2', subject: 's2', teacher: 't2', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o3', subject: 's3', teacher: 't1', cohort: 'c2', period: '2027.1', load: 4 }]; d.graduates = [{ id: 'g1', name: 'João (exemplo)', period: '2027.1', subjects: ['s2', 's3'], active: true }]; return d; }

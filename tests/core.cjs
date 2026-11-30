@@ -143,3 +143,16 @@ test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>
  assert.deepEqual(restored.plans,backup.plans);assert.deepEqual(restored.offers,backup.offers);
  }finally{store.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('práticas: sessões identificadas podem conter períodos em dias diferentes',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
+ for(let i=0;i<2;i++){
+  const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;
+  d.teachers[i].available=Array.from({length:30},(_,k)=>[0,7,14,21].includes(k)?1:0);
+ }
+ const p=C.generate(d,'2027.1',undefined,5);
+ assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
+ for(const o of d.offers)for(const id of [1,2])assert.equal(p.lessons.filter(l=>l.offer===o.id&&l.practiceSession===id).reduce((n,l)=>n+l.length,0),2);
+ const report=C.graduateReport(d,p)[0];
+ assert(!report.limited);
+});
