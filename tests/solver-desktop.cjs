@@ -58,6 +58,21 @@ async function run() {
         await win.loadFile(path.join(appRoot, 'web/index.html'));
         const js = code => win.webContents.executeJavaScript(code);
         await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+        if (!file) {
+            const controls = await js(`(() => {
+                document.querySelector('[data-page=offers]').click();
+                document.querySelector('#add').click();
+                document.querySelector('#offer-add-teacher').click();
+                document.querySelector('#offer-has-practice').click();
+                const groups = [...document.querySelectorAll('.offer-choice')];
+                const hidden = groups.every(group => getComputedStyle(group.querySelector('select')).display === 'none');
+                const visible = groups.filter(group => group.querySelector('summary').getClientRects().length).length;
+                document.querySelector('#cancel').click();
+                document.querySelector('[data-page=schedule]').click();
+                return {hidden, visible};
+            })()`);
+            assert.deepEqual(controls, {hidden: true, visible: 5});
+        }
         const started = Date.now();
         const initial = await js("document.querySelector('#generate').click(); const modal = document.querySelector('.generation-modal'); ({ open: modal?.open, steps: modal?.querySelectorAll('li').length, width: modal?.getBoundingClientRect().width });");
         assert(initial.open && initial.steps === 4 && initial.width > 300);

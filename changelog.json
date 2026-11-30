@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.0.1",
+    "date": "2026-11-30",
+    "title": "Correção dos seletores de ofertas",
+    "changes": {
+      "Corrigido": [
+        "Removida a duplicação visual dos seletores no formulário de ofertas."
+      ]
+    }
+  },
+  {
     "version": "1.0.0",
     "date": "2026-11-30",
     "title": "Geração de grades e melhorias no cadastro",

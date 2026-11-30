@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.0.1 — Seletores de ofertas
+
+### Corrigido
+- Removida a duplicação visual dos seletores no formulário de ofertas.
+
 ## 1.0.0 — Geração de grades e melhorias no cadastro
 
 ### Adicionado

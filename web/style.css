@@ -635,3 +635,4 @@ body:has(#tip:not([hidden])) main{padding-bottom:110px}
 .generation-detail { padding: 0 14px 12px; }
 .generation-detail p { margin: 0 0 6px; }
 body:has(.generation-progress) #cancel-generation { display: none; }
+.offer-choice > select[hidden] { display: none; }
