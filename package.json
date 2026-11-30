@@ -1,7 +1,7 @@
 {
   "name": "celgrade-lm",
   "productName": "CelGrade LM",
-  "version": "0.10.2",
+  "version": "1.0.0",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
@@ -9,7 +9,9 @@
     "start": "npm run build && electron .",
     "test": "npm run build && node --test tests/core.cjs tests/regression.cjs tests/dom.cjs tests/updates.cjs tests/changelog.cjs tests/vespertina.cjs tests/export.cjs",
     "package:win": "npm run build && node scripts/generate-icon.cjs && electron-builder --win nsis --x64 --publish never",
-    "test:visual": "electron tests/visual.cjs"
+    "test:visual": "electron tests/visual.cjs",
+    "build:solver": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-solver.ps1",
+    "test:solver": "npm run build && electron tests/solver-desktop.cjs"
   },
   "devDependencies": {
     "@electron/packager": "^19.0.0",
@@ -40,6 +42,10 @@
       {
         "from": "build/icon.ico",
         "to": "icon.ico"
+      },
+      {
+        "from": "solver/dist/celgrade-solver",
+        "to": "solver"
       }
     ],
     "npmRebuild": false,

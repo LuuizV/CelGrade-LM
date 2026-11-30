@@ -9,3 +9,6 @@ releases/
 *.p12
 
 visual-check/
+
+solver/dist/
+solver/build/

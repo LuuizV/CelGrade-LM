@@ -1,0 +1,121 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const {app, BrowserWindow, ipcMain} = require('electron');
+const Core = require('../dist/core');
+const {Store} = require('../dist/storage');
+const {setupSolver, validateCandidate} = require('../dist/schedule-solver');
+
+const root = path.resolve(__dirname, '..');
+const appRoot = process.env.CELGRADE_APP_TEST_ROOT || root;
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'celgrade-solver-test-'));
+app.setPath('userData', directory);
+app.disableHardwareAcceleration();
+const file = process.env.CELGRADE_TEST_BACKUP;
+
+async function waitFor(check, limit = 35000) {
+    const started = Date.now();
+    while (Date.now() - started < limit) {
+        if (await check()) return;
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error('A busca não enviou o resultado esperado.');
+}
+async function run() {
+    const db = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : Core.demo();
+    const period = db.periods[0];
+    if (!file) {
+        const first = db.offers[0];
+        first.practiceLoad = 2;
+        first.splitPractice = true;
+        first.practiceRoom = db.rooms[0].id;
+        const second = db.offers[1];
+        second.practiceLoad = 2;
+        second.splitPractice = true;
+        second.practiceRoom = db.rooms[1].id;
+        const base = Core.generate(db, period, undefined, 42);
+        const locked = base.lessons.find(l => l.kind === 'practice');
+        locked.locked = true;
+        db.plans.push(base);
+    }
+    const fixed = db.plans.at(-1)?.lessons.filter(l => l.locked) ?? [];
+    const store = new Store(path.join(directory, 'test.sqlite'));
+    let win;
+    try {
+        db.revision = store.read().revision;
+        store.save(db);
+        win = new BrowserWindow({show: false, webPreferences: {
+            preload: path.join(appRoot, 'dist/preload.js'), sandbox: true,
+            contextIsolation: true, backgroundThrottling: false
+        }});
+        const read = () => store.read();
+        ipcMain.handle('read', read);
+        ipcMain.handle('save', (_event, next, reason) => store.save(next, reason));
+        ipcMain.handle('release-seen', () => require('../package.json').version);
+        ipcMain.handle('update-state', () => ({text:'Atual', ready:false, available:false}));
+        setupSolver(win, read, process.env.CELGRADE_SOLVER_TEST_DIR || path.join(root, 'solver/dist/celgrade-solver'));
+        await win.loadFile(path.join(appRoot, 'web/index.html'));
+        const js = code => win.webContents.executeJavaScript(code);
+        await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+        const started = Date.now();
+        const initial = await js("document.querySelector('#generate').click(); const modal = document.querySelector('.generation-modal'); ({ open: modal?.open, steps: modal?.querySelectorAll('li').length, width: modal?.getBoundingClientRect().width });");
+        assert(initial.open && initial.steps === 4 && initial.width > 300);
+        await waitFor(() => read().plans.length > db.plans.length);
+        const firstMs = Date.now() - started;
+        const followup = await js("const bar = document.querySelector('#generation-followup'); ({ visible: bar && !bar.hidden, openModal: document.querySelector('.generation-modal')?.open || false });");
+        assert(followup.visible && !followup.openModal);
+        await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
+        const result = read();
+        const maximum = await js("document.querySelector('#generation-followup').textContent.includes('Máximo demonstrado')");
+        assert.deepEqual(result.plans.slice(0, db.plans.length), db.plans);
+        const generated = result.plans.slice(db.plans.length);
+        generated.forEach(plan => validateCandidate(result, plan, fixed));
+        const scores = generated.map(plan => Core.quality(result, plan));
+        console.log(JSON.stringify({
+            firstMs, maximum, validated: generated.length,
+            periods: generated[0].lessons.reduce((n, l) => n + l.length, 0),
+            attended: Math.max(...scores.map(q => q.attended)), total: scores[0].total
+        }));
+        if (!file) {
+            assert(scores.some(q => q.attended === q.total));
+            assert(maximum);
+            const previous = result.plans;
+            await js("document.querySelector('#generate').click(); document.querySelector('#cancel-generation').click(); true");
+            await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
+            assert.deepEqual(read().plans, previous);
+
+            const impossible = Core.demo();
+            impossible.revision = read().revision;
+            impossible.offers = impossible.offers.slice(0, 2);
+            for (const offer of impossible.offers) {
+                offer.load = 1;
+                offer.practiceLoad = 1;
+                offer.practiceRoom = impossible.rooms[0].id;
+            }
+            for (const teacher of impossible.teachers) {
+                teacher.available = Array.from({length: 30}, (_, slot) => Number(slot === 0));
+            }
+            store.save(impossible);
+            await win.loadFile(path.join(appRoot, 'web/index.html'));
+            await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+            await js("document.querySelector('#generate').click(); true");
+            await waitFor(() => js("document.querySelector('#notice-text').textContent.includes('Não existe grade')"));
+            assert.equal(read().plans.length, 0);
+        }
+    } finally {
+        win?.destroy();
+        store.close();
+        fs.rmSync(path.join(directory, 'test.sqlite'), {force: true});
+        fs.rmSync(path.join(directory, 'test.sqlite-wal'), {force: true});
+        fs.rmSync(path.join(directory, 'test.sqlite-shm'), {force: true});
+    }
+}
+app.whenReady().then(run).then(() => app.exit(0), error => {
+    console.error(file ? error.name + ': falha na validação privada' : error);
+    app.exit(1);
+});
+app.on('window-all-closed', () => {});
+process.on('exit', () => {
+    try { fs.rmSync(directory, {recursive: true, force: true}); } catch {}
+});

@@ -19,7 +19,7 @@ export function groupsFor(d:DB,p:Plan,mode:View):Group[]{
   const ids=offers.filter(o=>Core.isAfternoon(o)).map(o=>o.id);if(ids.length)add('__afternoon__','Grade Vespertina',p.lessons.filter(l=>ids.includes(l.offer)),true,ids);
  }
  if(mode==='teacher')for(const t of d.teachers)for(const afternoon of [false,true]){
-  const ids=offers.filter(o=>o.teacher===t.id&&Core.isAfternoon(o)===afternoon).map(o=>o.id);
+  const ids=offers.filter(o=>Core.offerTeachers(o).includes(t.id)&&Core.isAfternoon(o)===afternoon).map(o=>o.id);
   const ls=p.lessons.filter(l=>ids.includes(l.offer));
   if(ls.length)add(t.id,t.name+(afternoon?' · Vespertino':''),ls,afternoon,ids);
  }
@@ -40,8 +40,8 @@ export type Sheet={title:string;note:string;rows:Row[];legend:{code:string;subje
 export type Model={period:string;alternative:string;mode:View;draft:boolean;sheets:Sheet[]};
 export function buildModel(d:DB,p:Plan,mode:View):Model{
  const lookup=(l:Lesson):Entry=>{
-  const o=d.offers.find(o=>o.id===l.offer),s=d.subjects.find(s=>s.id===o?.subject),t=d.teachers.find(t=>t.id===o?.teacher),r=d.rooms.find(r=>r.id===l.room);
-  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):'Sala não cadastrada',teacher:t?.name||'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
+  const o=d.offers.find(o=>o.id===l.offer),s=d.subjects.find(s=>s.id===o?.subject),r=d.rooms.find(r=>r.id===l.room);
+  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):'Sala não cadastrada',teacher:o ? Core.offerTeacherLabel(d,o) : 'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
  };
  const sheets=groupsFor(d,p,mode).map(g=>{
   const times=Core.shiftTimes(g.afternoon),breakSlot=g.afternoon?4:2;
@@ -61,8 +61,8 @@ export function buildModel(d:DB,p:Plan,mode:View):Model{
   const legend=new Map<string,Sheet['legend'][number]>();
   for(const id of g.offerIds){
    const o=d.offers.find(o=>o.id===id);if(!o)continue;
-   const s=d.subjects.find(s=>s.id===o.subject),t=d.teachers.find(t=>t.id===o.teacher);
-   legend.set(o.subject+'|'+o.teacher,{code:s?.code||'—',subject:s?.name||'Disciplina não cadastrada',teacher:t?.name||'Professor não cadastrado'});
+   const s=d.subjects.find(s=>s.id===o.subject);
+   legend.set(JSON.stringify([o.subject,...Core.offerTeachers(o)]),{code:s?.code||'—',subject:s?.name||'Disciplina não cadastrada',teacher:Core.offerTeacherLabel(d,o)});
   }
   return {title:g.title,note:g.note,rows,legend:[...legend.values()].sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR')||a.teacher.localeCompare(b.teacher,'pt-BR'))};
  });

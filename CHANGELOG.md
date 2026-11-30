@@ -2,6 +2,17 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.0.0 — Geração de grades e melhorias no cadastro
+
+### Adicionado
+- Geração com CP-SAT e exibição da primeira grade validada enquanto a busca por melhorias continua.
+- Segundo professor opcional por oferta, exibido no quadro e nas exportações.
+
+### Melhorado
+- Busca e ordem alfabética nos seletores de ofertas.
+- Ordenação lembrada por aba em Ofertas, Turmas e Salas.
+- Caixas de marcação alinhadas no formulário e acompanhamento da geração com etapas, temporizador e cancelamento.
+
 ## 0.10.2 — Refinamento de exportação
 
 ### Melhorado

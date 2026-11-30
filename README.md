@@ -137,3 +137,19 @@ Este repositório ainda **não possui um arquivo de licença de software**. O fa
 ### Exportação de horários
 
 Use **Salvar PDF** ou **Salvar Word** para exportar a visualização selecionada. O documento A4 em paisagem inclui a grade, coluna de sábado (sem alterar o gerador de segunda a sexta), salas e relação de disciplinas e professores. O DOCX é editável offline, sem alterar a base local.
+
+### Motor CP-SAT no Windows
+
+Para desenvolver ou empacotar a versão desktop, instale Python 3.12 x64 e rode:
+
+```powershell
+python -m pip install -r solver/requirements.txt
+npm run build:solver
+npm run test:solver
+npm run package:win
+```
+
+O executável do solver é incluído no instalador. No aplicativo, a busca ocorre em
+um processo local separado e cada alternativa passa pelo validador antes de ser
+salva. O instalador não exige Python no computador de quem usa o CelGrade.
+O teste de integração usa dados sintéticos por padrão.

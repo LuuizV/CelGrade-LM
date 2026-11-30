@@ -322,3 +322,82 @@ test('exportação: controles Salvar PDF e Word, visualização, cancelamento e 
  $('#word').click();await tick();$('.cel-confirm [data-choice="yes"]').click();await tick();assert.equal(b.words.length,1);assert($('#print-document').textContent.includes('RASCUNHO'));assert.deepEqual(store.read(),before);
  }finally{await b.close();}
 });
+
+test('offer choices filter accents and codes without changing the saved selection', async () => {
+    const a = await app(d => {
+        d.subjects[0].code = 'ZZZ';
+        d.subjects[1].code = 'AAA';
+        d.subjects[2].code = 'BBB';
+    });
+    try {
+        const {w,$,store} = a;
+        $('[data-page=offers]').click();
+        $('[data-edit=o1]').click();
+        const select = $('[name=subject]');
+        const search = $('[aria-controls=offer-choice-subject]');
+        assert.deepEqual(Array.from(select.options, o => o.value), ['s1','s3','s2']);
+        search.value = 'aaa calculo';
+        search.dispatchEvent(new w.Event('input'));
+        assert.equal(select.value, 's1');
+        assert.deepEqual(Array.from(select.options, o => o.value), ['s1','s2']);
+        search.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Enter',cancelable:true}));
+        assert.equal(select.value, 's2');
+        assert.equal(store.read().offers[0].subject, 's1');
+        search.value = 'sem resultados';
+        search.dispatchEvent(new w.Event('input'));
+        assert.equal(select.value, 's2');
+        assert.equal(select.parentElement.querySelector('[role=status]').hidden, false);
+    } finally { await a.close(); }
+});
+
+test('offers, cohorts and rooms can be sorted without reordering stored records', async () => {
+    const a = await app();
+    try {
+        const {w,$,store} = a;
+        const before = store.read();
+        const ids = () => Array.from(w.document.querySelectorAll('[data-edit]'), el => el.dataset.edit);
+        for (const key of ['offers','cohorts','rooms']) {
+            $('[data-page='+key+']').click();
+            for (const order of ['newest','oldest','alpha']) {
+                $('#record-order').value = order;
+                $('#record-order').dispatchEvent(new w.Event('change'));
+                assert.equal($('#record-order').value, order);
+                if (order !== 'alpha') {
+                    const original = before[key].map(row => row.id);
+                    assert.deepEqual(ids(), order === 'newest' ? original.reverse() : original);
+                }
+            }
+        }
+        assert.deepEqual(store.read(), before);
+    } finally { await a.close(); }
+});
+
+test('a second professor is visible in the offer and schedule, with only the principal used by generation',async()=>{
+ const a=await app(d=>{d.teachers.push({id:'t3',name:'Clara Apoio',available:Array(30).fill(0)});});
+ try{
+  const {w,$,store}=a;
+  $('[data-page=offers]').click();
+  $('[data-edit=o1]').click();
+  assert($('#offer-second-wrap').hidden);
+  $('#offer-add-teacher').click();
+  assert(!$('#offer-second-wrap').hidden);
+  const selector=$('[name=secondTeacher]');
+  selector.value='t3';
+  selector.dispatchEvent(new w.Event('change'));
+  $('#editor form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  const db=store.read();
+  assert.equal(db.offers[0].secondTeacher,'t3');
+  const candidate=C.generate(db,db.periods[0],undefined,1);
+  assert.deepEqual(C.hardIssues(db,candidate.lessons),[]);
+  assert.deepEqual(C.completeness(db,candidate),[]);
+  $('[data-page=schedule]').click();
+  assert($('.lesson[data-lesson=a]').textContent.includes('Clara Apoio'));
+  $('[data-page=offers]').click();
+  $('[data-edit=o1]').click();
+  $('#offer-add-teacher').click();
+  $('#editor form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(store.read().offers[0].secondTeacher,undefined);
+ }finally{await a.close();}
+});

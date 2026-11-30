@@ -53,6 +53,7 @@ export type Offer = {
   id: string;
   subject: string;
   teacher: string;
+  secondTeacher?: string;
   /** Para ofertas matutinas, ID da turma. Para ofertas vespertinas, vazio ('' — sem vínculo com turma). */
   cohort: string;
   period: string;
@@ -86,6 +87,12 @@ export type Lesson = {
   /** Identificador da repetição prática dentro de uma oferta, sem associação a alunos. */
   practiceSession?: 1 | 2;
 };
+export function offerTeachers(o: Offer): string[] {
+  return o.secondTeacher ? [o.teacher, o.secondTeacher] : [o.teacher];
+}
+export function offerTeacherLabel(d: DB, o: Offer): string {
+  return offerTeachers(o).map(id => d.teachers.find(t => t.id === id)?.name ?? 'Professor não cadastrado').join(' / ');
+}
 export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
   return { normal: o.load - practice, practice };
@@ -258,6 +265,9 @@ export function validate(d: DB) {
     const local = 'Ofertas de disciplinas — ' + display('subjects',o.subject) + ' / ' + localTarget + ' (ID ' + o.id + ')';
     if (!has('subjects',o.subject))
       validationError(local,'Disciplina','A disciplina selecionada não está cadastrada.', 'Selecione uma disciplina cadastrada.');
+    if (o.secondTeacher !== undefined && (typeof o.secondTeacher !== 'string' ||
+        !has('teachers', o.secondTeacher) || o.secondTeacher === o.teacher))
+      validationError(local,'Segundo professor','Selecione outro professor cadastrado.', 'Informe um professor diferente do principal.');
     if (!has('teachers',o.teacher))
       validationError(local,'Professor','O professor selecionado não está cadastrado.', 'Selecione um professor cadastrado.');
     if (o.afternoon !== undefined && typeof o.afternoon !== 'boolean')

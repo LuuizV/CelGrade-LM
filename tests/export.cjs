@@ -28,3 +28,13 @@ test('exportação: nome abreviado só na célula, tipo em linha própria e lege
  assert(x.includes('>APII</w:t>'));assert(x.includes('>APII - Teórica e Prática</w:t>'));assert(!x.includes('Teórica e Prática · Prática'));
  assert.deepEqual(d,before);
 });
+
+test('exports include both professors and expose the same offer in each teacher view', () => {
+  const data = C.demo();
+  data.teachers.push({id:'t3',name:'Clara Apoio',available:Array(30).fill(0)});
+  data.offers[0].secondTeacher = 't3';
+  const plan = C.generate(data,data.periods[0],undefined,7);
+  const model = E.buildModel(data,plan,'teacher');
+  assert(model.sheets.some(s=>s.title.includes('Clara Apoio')));
+  assert(model.sheets.some(s=>s.legend.some(entry=>entry.teacher.includes('Ana Oliveira / Clara Apoio'))));
+});
