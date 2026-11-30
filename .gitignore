@@ -7,3 +7,5 @@ releases/
 .env*
 *.pfx
 *.p12
+
+visual-check/

@@ -44,3 +44,28 @@ Anote a versão (0.3), o período selecionado, os passos, o resultado esperado e
 - Avaliar capacidade e tipo de sala, deslocamentos e disponibilidade de alunos, somente se fizerem parte da rotina real.
 - Testar visualmente PDF e drag-and-drop em Windows e monitores reais.
 - Considerar instalador assinado e atualizações automáticas quando o fluxo estiver estável.
+
+---
+
+## Revisão 0.10.0
+
+### Fluxos revisados
+
+- Cadastros, limites de carga e disponibilidade, alternativas, cadeados, movimentos e troca de sala.
+- Formandos, janelas, turnos e exportação PDF por visualização.
+- SQLite, histórico e restauração de JSON; campos práticos opcionais conservam o formato antigo.
+- Histórico de versões, consentimento para atualizar, criação de backup antes da instalação e empacotamento NSIS.
+
+### Achados e impacto
+
+| Local | Reprodução | Impacto | Tratamento |
+| --- | --- | --- | --- |
+| Validação e gerador matutino | Duas disciplinas em práticas divididas no mesmo período | As máscaras exclusivas da turma impediam o laboratório simultâneo | Contadores por período e validação de professor, sala e turma |
+| Carga de oferta | Substituir prática por teoria mantendo o total | Uma carga incorreta podia parecer completa | Conferência por tipo e sessão |
+| Quadro, PDF e formandos | Quarta-feira com dois laboratórios e duas repetições | A visão do formando precisava distinguir a sessão cursada | Identificação de sessões e seleção de combinação |
+| README e guia | Consultar as regras de turma e o turno vespertino | Documentação contraditória com o funcionamento da versão 0.9.8 e 0.10.0 | Atualizado |
+| `tests/ui.cjs` | Executar isoladamente com as dependências atuais | O roteiro legado depende de Playwright, que não está no manifesto | Manter como pendência independente; a validação real passa a usar Electron já instalado |
+
+### Validação
+
+A suíte do projeto cobre regressões e dados fictícios. O workflow de validação executa também um teste de compatibilidade com o código da 0.9.8, captura o quadro e formulário em Electron, exporta e renderiza PDF, gera o instalador e verifica seus ícones e atalhos. Para ensaios manuais com dados reais, use uma cópia externa do backup.

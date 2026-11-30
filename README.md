@@ -50,9 +50,9 @@ No cadastro da oferta, informe as aulas normais e marque **Possui aulas prática
 ### Regras principais
 
 - A grade matutina contempla **segunda a sexta**, com **seis aulas de 50 minutos** entre **07h30 e 12h40**, incluindo intervalo de **09h10 a 09h20**. A grade vespertina possui seis horários entre **13h00 e 18h20**, intervalo de **16h30 a 16h40**, disponibilidade própria de professores e sala por oferta, sem vínculo obrigatório com turma.
-- Uma mesma sala, turma ou professor não pode ocupar dois horários simultaneamente.
+- Uma sala ou professor não pode receber duas aulas simultâneas no mesmo turno. A turma também não pode ter choque, exceto entre até duas práticas divididas de disciplinas diferentes, com professores e salas distintos.
 - A disponibilidade de professores é obrigatória em cada turno; de manhã, também se verifica a disponibilidade das salas. A sala preferencial da turma é uma preferência, e o laboratório indicado para práticas é usado na geração. No vespertino, a sala cadastrada por oferta é utilizada e considerada disponível.
-- A carga semanal é expressa em **aulas de 50 minutos**, não em horas semestrais.
+- A carga semanal é expressa em períodos ministrados (50 minutos cada no turno matutino), não em horas semestrais.
 - O gerador considera aulas fixadas na alternativa selecionada e busca opções conforme as regras cadastradas.
 
 As restrições e os limites atuais estão detalhados no [guia de uso](docs/GUIA-DE-USO.md).
@@ -73,7 +73,7 @@ As restrições e os limites atuais estão detalhados no [guia de uso](docs/GUIA
 1. Cadastre ou selecione o **período letivo**.
 2. Informe **salas e professores** e suas disponibilidades.
 3. Cadastre **disciplinas e turmas**.
-4. Crie as **ofertas** associando disciplina, professor, turma, período e carga semanal.
+4. Crie as **ofertas** associando disciplina, professor, período e carga semanal; informe a turma no matutino e a sala no vespertino.
 5. Se necessário, cadastre **formandos** e suas disciplinas para analisar compatibilidade de horários.
 6. Gere alternativas no **Quadro de horários**, revise os avisos, fixe aulas aprovadas e ajuste a grade.
 7. Exporte o PDF e salve um backup externo dos dados.
@@ -117,7 +117,7 @@ O histórico interno mantém até **30 estados anteriores a salvamentos**. Como 
 
 ## Escopo e limitações
 
-O gerador utiliza **heurística com busca limitada**: não garante o melhor horário global nem que toda solução viável será encontrada. Ainda não contempla, entre outros pontos, múltiplos turnos, feriados, alternância quinzenal, capacidade de salas, matrículas, vagas ou uso simultâneo por vários computadores.
+O gerador utiliza **heurística com busca limitada**: não garante o melhor horário global nem que toda solução viável será encontrada. Ainda não contempla, entre outros pontos, turnos além do matutino e vespertino, feriados, alternância quinzenal, capacidade de salas, matrículas, vagas ou uso simultâneo por vários computadores.
 
 O projeto está em evolução. Resultados e PDFs devem ser conferidos por quem organiza os horários antes de sua adoção institucional. Os testes automatizados não substituem a validação prática no Windows.
 

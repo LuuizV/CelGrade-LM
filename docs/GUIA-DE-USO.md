@@ -18,7 +18,7 @@ Siga esta ordem sugerida:
 2. **Salas:** cadastre os ambientes e suas disponibilidades.
 3. **Professores:** cadastre quem leciona e os horários disponíveis.
 4. **Disciplinas e turmas:** registre as disciplinas, cada uma com seu **código** (por exemplo, `MAT101`, único entre as disciplinas), e as turmas ou etapas do curso. Disciplinas antigas, cadastradas antes dessa exigência, aparecem como "Sem código" e devem receber um código ao serem editadas.
-5. **Ofertas:** associe disciplina, professor, turma, período e número de aulas por semana.
+5. **Ofertas:** associe disciplina, professor, período e número de períodos por semana. Selecione a turma no matutino ou a sala no vespertino.
 6. **Formandos:** quando necessário, cadastre as disciplinas de que cada estudante precisa no período e ative os que deverão ser considerados na análise.
 
 **Conceitos diferentes:** uma *disciplina* pode ter mais de uma *oferta*; a *turma* representa uma etapa do curso; o *período letivo* representa o semestre do ano. O formando precisa de uma oferta compatível por disciplina, e não de todas as ofertas da mesma disciplina.
@@ -31,7 +31,7 @@ Informe a carga normal e marque **Possui aulas práticas** para revelar a carga 
 
 ## 3. Entender a grade
 
-O modelo atual possui seis aulas de 50 minutos, de segunda a sexta-feira:
+O turno matutino possui seis aulas de 50 minutos, de segunda a sexta-feira:
 
 | Aula | Horário |
 | --- | --- |
@@ -42,6 +42,8 @@ O modelo atual possui seis aulas de 50 minutos, de segunda a sexta-feira:
 | 4 | 10h10–11h00 |
 | 5 | 11h00–11h50 |
 | 6 | 11h50–12h40 |
+
+Para ofertas vespertinas, use a opção **Vespertina** e escolha uma sala. O horário segue a configuração já existente: 13h00–13h50, 13h50–14h40, 14h40–15h30, 15h30–16h30, 16h40–17h20 e 17h20–18h20, com intervalo de 16h30–16h40. A disponibilidade vespertina é cadastrada separadamente para professores; salas são consideradas disponíveis nesse turno.
 
 O total semanal de uma oferta matutina é informado como **quantidade de períodos de 50 minutos**. A mesma sala ou professor não podem receber duas aulas simultâneas no mesmo turno. Uma turma pode ter até duas práticas simultâneas somente quando ambas estiverem divididas e forem de disciplinas diferentes, com professores e salas distintos. A grade vespertina funciona por sala, sem essa exceção.
 

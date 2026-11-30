@@ -11,12 +11,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: node tests/legacy-backup.cjs
       - run: npm run test:visual
       - name: Renderizar PDF real
         shell: powershell
