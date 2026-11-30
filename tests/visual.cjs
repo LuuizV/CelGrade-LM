@@ -15,7 +15,7 @@ async function run(){
  const sizes=[];for(let i=0;i<count;i++){const off=6+i*16,n=icon[off]||256; sizes.push(n);const p=icon.readUInt32LE(off+12);assert.equal(icon.subarray(p,p+8).toString('hex'),'89504e470d0a1a0a');assert.equal(icon.readUInt32BE(p+16),n);assert.equal(icon.readUInt32BE(p+20),n);}
  assert.deepEqual(sizes,[16,32,48,64,128,256]);
  store=new Store(path.join(temp,'visual.sqlite'));
- const d=C.demo();d.cohorts=d.cohorts.slice(0,1);d.offers=d.offers.slice(0,2);d.subjects[0].name='Algoritmos I';d.subjects[1].name='Estatística';d.rooms[0].name='Laboratório de Engenharia de Software';d.rooms[1].name='Laboratório de Estatística';d.graduates[0].subjects=['s1','s2'];
+ const d=C.demo();d.cohorts=d.cohorts.slice(0,1);d.offers=d.offers.slice(0,2);d.subjects[0].name='Algoritmos I';d.subjects[0].code='DCET-0723';d.subjects[1].name='Estatística';d.subjects[1].code='DCET-0726';d.rooms[0].name='Laboratório de Engenharia de Software';d.rooms[1].name='Laboratório de Estatística';d.graduates[0].subjects=['s1','s2'];
  for(let i=0;i<2;i++){const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>k>=14&&k<=17?1:0);}
  const p=C.generate(d,'2027.1',undefined,11);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);assert(C.graduateReport(d,p)[0].ok);
  d.plans=[p];store.save(d);
@@ -32,6 +32,7 @@ async function run(){
  const metrics=await js(`(()=>{const cell=document.querySelector('td[data-cohort="c1"][data-day="2"][data-slot="2"]'),cards=Array.from(cell.querySelectorAll('.lesson'));cell.scrollIntoView({block:'center',inline:'center'});const rects=cards.map(x=>x.getBoundingClientRect());return {count:cards.length,visible:rects.every(r=>r.width>0&&r.height>0),separate:rects[0].bottom<=rects[1].top+1,contents:cards.map(x=>x.textContent),textFits:cards.every(c=>Array.from(c.querySelectorAll('b,small')).every(t=>t.scrollWidth<=t.clientWidth+2))};})()`);
  assert.equal(metrics.count,2);assert(metrics.visible&&metrics.separate&&metrics.textFits);assert(metrics.contents.some(x=>x.includes('Algoritmos I')));assert(metrics.contents.some(x=>x.includes('Estatística')));
  await shot('grade');
+ await js("window.scrollTo(0,0);document.querySelector('main').scrollTo(0,0);true");await shot('controles');
  await js("document.querySelector('#pdf').click();true");
  for(let i=0;i<80&&!fs.existsSync(path.join(out,'grade.pdf'));i++)await delay(100);
  const pdf=fs.readFileSync(path.join(out,'grade.pdf'));assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert(pdf.length>5000);

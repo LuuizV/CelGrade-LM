@@ -589,3 +589,5 @@ body:has(#tip:not([hidden])) main{padding-bottom:110px}
  .institutional-export .print-legend tbody td{background:#fff!important;padding:4px 6px;font-size:11px;line-height:1.2}
  .institutional-export .print-legend tr{break-inside:avoid}
 }
+
+@media print{.print-code-col{width:17%}.print-subject-col{width:53%}}

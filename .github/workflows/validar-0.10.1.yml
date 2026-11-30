@@ -55,13 +55,20 @@ jobs:
       - run: npm run build
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
       - run: node tests/word-fixture.cjs
-      - run: libreoffice -env:UserInstallation=file:///tmp/celgrade-lo --headless --convert-to pdf --outdir visual-check visual-check/grade.docx
+      - run: libreoffice -env:UserInstallation=file:///tmp/celgrade-lo --headless --convert-to pdf --outdir visual-check visual-check/grade.docx visual-check/teacher.docx visual-check/graduate.docx
       - run: |
           pdfinfo visual-check/grade.pdf
           pdftotext -layout visual-check/grade.pdf visual-check/grade.txt
           grep -q 'Estatística' visual-check/grade.txt
           grep -q 'Algoritmos' visual-check/grade.txt
           grep -q 'Sábado' visual-check/grade.txt
+          grep -q 'DCET-0723' visual-check/grade.txt
+          pdftotext -layout visual-check/teacher.pdf visual-check/teacher.txt
+          pdftotext -layout visual-check/graduate.pdf visual-check/graduate.txt
+          grep -q 'Ana Oliveira' visual-check/teacher.txt
+          grep -q 'Estatística' visual-check/graduate.txt
+          test "$(pdfinfo visual-check/teacher.pdf | awk '/^Pages:/ {print $2}')" = 2
+          test "$(pdfinfo visual-check/graduate.pdf | awk '/^Pages:/ {print $2}')" = 1
           test "$(pdfinfo visual-check/grade.pdf | awk '/^Pages:/ {print $2}')" = 1
           pdftoppm -jpeg -scale-to 1200 -singlefile visual-check/grade.pdf visual-check/word
           base64 -w 6000 visual-check/word.jpg | awk '{printf "PREVIEW word %04d %s\n",NR-1,$0}'
