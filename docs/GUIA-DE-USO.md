@@ -43,7 +43,7 @@ O modelo atual possui seis aulas de 50 minutos, de segunda a sexta-feira:
 | 5 | 11h00–11h50 |
 | 6 | 11h50–12h40 |
 
-O total semanal de uma oferta é informado como **quantidade de aulas de 50 minutos**. A grade não permite que a mesma sala, professor ou turma estejam em duas aulas simultâneas.
+O total semanal de uma oferta matutina é informado como **quantidade de períodos de 50 minutos**. A mesma sala ou professor não podem receber duas aulas simultâneas no mesmo turno. Uma turma pode ter até duas práticas simultâneas somente quando ambas estiverem divididas e forem de disciplinas diferentes, com professores e salas distintos. A grade vespertina funciona por sala, sem essa exceção.
 
 ## 4. Gerar e revisar alternativas
 

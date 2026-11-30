@@ -156,3 +156,22 @@ test('práticas: sessões identificadas podem conter períodos em dias diferente
  const report=C.graduateReport(d,p)[0];
  assert(!report.limited);
 });
+
+test('práticas: conflitos por período para três disciplinas distintas, turma inteira e professor repetido',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);
+ d.rooms.push({id:'r3',name:'Laboratório C',available:Array(30).fill(1)});
+ d.teachers.push({id:'t3',name:'Professor C',available:Array(30).fill(1)});
+ d.offers.push({id:'o4',subject:'s3',teacher:'t3',cohort:'c1',period:'2027.1',load:2});
+ for(const o of d.offers){o.practiceLoad=o.load;o.splitPractice=true;}
+ const a={id:'a',offer:'o1',day:2,slot:2,length:2,room:'r1',kind:'practice',locked:false};
+ const b={...a,id:'b',offer:'o2',room:'r2',slot:3,length:1};
+ const third={...b,id:'c',offer:'o4',room:'r3'};
+ assert.deepEqual(C.hardIssues(d,[a,b]),[]);
+ assert(C.hardIssues(d,[a,b,third]).some(x=>x.includes('mais de duas')));
+ d.offers[1].splitPractice=false;assert(C.hardIssues(d,[a,b]).some(x=>x.includes('Choque na turma')));
+ d.offers[1].splitPractice=true;d.offers[1].teacher='t1';
+ assert(C.hardIssues(d,[a,b]).some(x=>x.includes('professor')));
+ d.offers[1].teacher='t2';const p={id:'p',period:'2027.1',lessons:[a,{...b,day:1,slot:2,length:2}]};
+ assert.equal(C.move(d,p,'b',2,2,'r2').red.length,0);
+ assert(C.move(d,p,'b',2,2,'r1').red.some(x=>x.includes('sala')));
+});

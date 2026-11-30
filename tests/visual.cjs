@@ -1,0 +1,44 @@
+// Verificação do renderer real no Electron com dados exclusivamente fictícios.
+const {app,BrowserWindow,ipcMain}=require('electron');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const C=require('../dist/core'),{Store}=require('../dist/storage');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'visual-check'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-visual-'));
+const version=require('../package.json').version;
+fs.mkdirSync(out,{recursive:true});
+app.setPath('userData',temp);app.disableHardwareAcceleration();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const preview=(name,im)=>{const b64=im.resize({width:Math.min(1100,im.getSize().width)}).toJPEG(65).toString('base64');for(let i=0;i<b64.length;i+=6000)console.log('PREVIEW '+name+' '+String(i/6000).padStart(4,'0')+' '+b64.slice(i,i+6000));};
+let win,store;
+async function run(){
+ const icon=fs.readFileSync(path.join(root,'build/icon.ico')),count=icon.readUInt16LE(4);
+ assert.equal(icon.readUInt16LE(2),1);assert.equal(count,6);
+ const sizes=[];for(let i=0;i<count;i++){const off=6+i*16,n=icon[off]||256; sizes.push(n);const p=icon.readUInt32LE(off+12);assert.equal(icon.subarray(p,p+8).toString('hex'),'89504e470d0a1a0a');assert.equal(icon.readUInt32BE(p+16),n);assert.equal(icon.readUInt32BE(p+20),n);}
+ assert.deepEqual(sizes,[16,32,48,64,128,256]);
+ store=new Store(path.join(temp,'visual.sqlite'));
+ const d=C.demo();d.cohorts=d.cohorts.slice(0,1);d.offers=d.offers.slice(0,2);d.subjects[0].name='Algoritmos I';d.subjects[1].name='Estatística';d.rooms[0].name='Laboratório de Engenharia de Software';d.rooms[1].name='Laboratório de Estatística';d.graduates[0].subjects=['s1','s2'];
+ for(let i=0;i<2;i++){const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>k>=14&&k<=17?1:0);}
+ const p=C.generate(d,'2027.1',undefined,11);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);assert(C.graduateReport(d,p)[0].ok);
+ d.plans=[p];store.save(d);
+ ipcMain.handle('read',()=>store.read());ipcMain.handle('save',(_e,n,reason)=>store.save(n,reason));ipcMain.handle('release-seen',()=>version);ipcMain.handle('release-ack',()=>{});ipcMain.handle('update-state',()=>({text:'Atual',ready:false,available:false}));
+ ipcMain.handle('pdf',async()=>{const pdf=await win.webContents.printToPDF({landscape:true,printBackground:true,pageSize:'A4',preferCSSPageSize:true});fs.writeFileSync(path.join(out,'grade.pdf'),pdf);return true;});
+ win=new BrowserWindow({width:1440,height:920,useContentSize:true,show:false,icon:path.join(root,'build/icon.ico'),backgroundColor:'#F6F7F5',webPreferences:{preload:path.join(root,'dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+ const failures=[];win.webContents.on('render-process-gone',(_e,info)=>failures.push(info.reason));win.webContents.on('preload-error',(_e,_p,error)=>failures.push(String(error)));
+ await win.loadFile(path.join(root,'web/index.html'));
+ const js=code=>win.webContents.executeJavaScript(code);
+ const wait=async code=>{for(let i=0;i<80;i++){if(await js(code))return;await delay(100);}throw Error('Interface não ficou pronta: '+code);};
+ const shot=async(name)=>{await delay(150);const im=await win.webContents.capturePage();assert(!im.isEmpty());fs.writeFileSync(path.join(out,name+'.png'),im.toPNG());preview(name,im);};
+ await wait("!!document.querySelector('.grid .lesson')");
+ const metrics=await js(`(()=>{const cell=document.querySelector('td[data-cohort="c1"][data-day="2"][data-slot="2"]'),cards=Array.from(cell.querySelectorAll('.lesson'));cell.scrollIntoView({block:'center',inline:'center'});const rects=cards.map(x=>x.getBoundingClientRect());return {count:cards.length,visible:rects.every(r=>r.width>0&&r.height>0),separate:rects[0].bottom<=rects[1].top+1,contents:cards.map(x=>x.textContent),textFits:cards.every(c=>Array.from(c.querySelectorAll('b,small')).every(t=>t.scrollWidth<=t.clientWidth+2))};})()`);
+ assert.equal(metrics.count,2);assert(metrics.visible&&metrics.separate&&metrics.textFits);assert(metrics.contents.some(x=>x.includes('Algoritmos I')));assert(metrics.contents.some(x=>x.includes('Estatística')));
+ await shot('grade');
+ await js("document.querySelector('#pdf').click();true");
+ for(let i=0;i<80&&!fs.existsSync(path.join(out,'grade.pdf'));i++)await delay(100);
+ const pdf=fs.readFileSync(path.join(out,'grade.pdf'));assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert(pdf.length>5000);
+ await js("document.querySelector('[data-page=offers]').click();document.querySelector('[data-edit=o1]').click();true");
+ await wait("document.querySelector('#editor').open && !document.querySelector('#offer-practice-fields').hidden");
+ assert(await js("document.querySelector('#offer-load-total').textContent.includes('4')"));
+ await shot('oferta');
+ assert.deepEqual(failures,[]);
+ console.log('PASS: Electron, cartões práticos sem sobreposição, formulário, ícone multirresolução e PDF real.');
+}
+app.whenReady().then(run).then(()=>{store?.close();win?.destroy();app.exit(0);}).catch(e=>{console.error(e);store?.close();win?.destroy();app.exit(1);});

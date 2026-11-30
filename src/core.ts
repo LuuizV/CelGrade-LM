@@ -401,7 +401,7 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
       const group = bySlot.get(key) ?? [];
       group.push(l); bySlot.set(key,group);
       if (group.length > 2 && (!focus || group.some(x => focus.has(x.id))))
-        issues.add('Choque na turma: mais de duas aulas simultâneas.');
+        issues.add('Choque na turma: mais de duas aulas simultâneas em '+lessonWhen(l.day,l.slot+k)+'.');
     }
   }
   return [...issues];
@@ -412,11 +412,13 @@ export function completeness(d: DB, p: Plan) {
     const difference = o.load - given;
     const actualPractice = p.lessons.filter(l => l.offer === o.id && lessonKind(l) === 'practice').reduce((n,l) => n+l.length,0);
     const expected = offerLoads(o);
-    if (!difference && actualPractice === expected.practice) return [];
+    const sessionMismatch = o.splitPractice && actualPractice===expected.practice && p.lessons.some(l=>l.offer===o.id&&l.practiceSession!==undefined) && [1,2].some(session=>p.lessons.filter(l=>l.offer===o.id&&l.practiceSession===session).reduce((n,l)=>n+l.length,0)!==expected.practice/2);
+    if (!difference && actualPractice === expected.practice && !sessionMismatch) return [];
     const target = isAfternoon(o)
       ? ('Vespertina' + (o.room ? ' · ' + (d.rooms.find(r => r.id === o.room)?.name || 'Sala') : ''))
       : (d.cohorts.find(x => x.id === o.cohort)?.name || 'Turma');
     const title = (d.subjects.find(s => s.id === o.subject)?.name || 'Disciplina') + ' (' + target + ')';
+    if (sessionMismatch && !difference && actualPractice===expected.practice) return [title+': revisar a carga das duas sessões práticas.'];
     if (!expected.practice && !actualPractice)
       return [title + ': ' + (difference > 0 ? 'faltam ' + difference + ' aulas na grade.' : 'há ' + (-difference) + ' aulas a mais na grade.')];
     return ([
@@ -585,8 +587,14 @@ export function move(d: DB, p: Plan, id: string, day: number, slot: number, room
     if (sourceAfternoon) return l.room === room;
     return otherOffer.cohort === offer.cohort && !canShareCohort(offer,{...source,room},otherOffer,l);
   });
-  if (targets.length > 1 || (isSplitPractice(offer,source) && targets.length))
-    return {plan:next,red:['Destino ocupado por aula incompatível; mova os blocos separadamente.'],yellow:[]};
+  // Movimentos práticos não deslocam implicitamente outro cartão: validar o bloco escolhido.
+  if (lessonKind(source)==='practice' || targets.some(l=>lessonKind(l)==='practice')) {
+    Object.assign(source,{day,slot,room});
+    const red=hardIssues(d,next.lessons,new Set([source.id]));
+    return {plan:next,red,yellow:red.length?[]:graduateChanges(d,p,next)};
+  }
+  if (targets.length > 1)
+    return {plan:next,red:['Destino ocupado por mais de uma aula; mova os blocos separadamente.'],yellow:[]};
   const target = targets[0];
   if (target) {
     if (target.locked || target.length !== source.length || target.slot !== slot)

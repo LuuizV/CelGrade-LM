@@ -453,7 +453,8 @@ async function undoMove(cohort: string) {
     const ids=new Set(n.offers.filter(o=>cohort==='__afternoon__'?Core.isAfternoon(o):(!Core.isAfternoon(o)&&o.cohort===cohort)).map(o=>o.id));
     const previous=undo[index].plan;
     current.lessons=current.lessons.filter(l=>!ids.has(l.offer)).concat(previous.lessons.filter(l=>ids.has(l.offer)));
-    if(Core.hardIssues(n,current.lessons).length>Core.hardIssues(db,plan()!.lessons).length){
+    const priorIssues=new Set(Core.hardIssues(db,plan()!.lessons));
+    if(Core.hardIssues(n,current.lessons).some(issue=>!priorIssues.has(issue))){
        notice('Desfazer criaria novos conflitos na grade.',true);return;
     }
     try{await save(n,'Antes de desfazer movimento da turma');undo.splice(index,1);render();notice('Movimento desfeito.');}
@@ -713,7 +714,16 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     x.period = old?.period || period;
     if(old && (old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || (old.practiceRoom||'')!==(x.practiceRoom||'') || !!old.afternoon!==!!x.afternoon)){
         const affected=n.plans.filter(p=>p.lessons.some(l=>l.offer===x.id));
-        if(affected.length&&!await confirmInApp('Alterar oferta com grades existentes','A carga ou configuração mudou em '+affected.length+' alternativa(s). As aulas e cadeados existentes serão preservados; confira as pendências e regenere quando necessário.','Salvar oferta'))return;
+        if(affected.length){
+          const before=Core.offerLoads(old),after=Core.offerLoads(x);
+          const divergent=affected.filter(p=>{
+            const ls=p.lessons.filter(l=>l.offer===x.id);
+            return ls.filter(l=>Core.lessonKind(l)==='normal').reduce((n,l)=>n+l.length,0)!==after.normal||
+              ls.filter(l=>Core.lessonKind(l)==='practice').reduce((n,l)=>n+l.length,0)!==after.practice;
+          }).length;
+          const message='Antes: '+before.normal+' normais e '+before.practice+' práticas. Depois: '+after.normal+' normais e '+after.practice+' práticas. '+affected.length+' alternativa(s) afetada(s); '+divergent+' com carga divergente. As aulas e cadeados serão preservados. Revise os conflitos, as sessões e as pendências antes de usar ou regenerar as grades.';
+          if(!await confirmInApp('Alterar oferta com grades existentes',message,'Salvar oferta'))return;
+        }
     }
 } if (page === 'graduates') {
     x.subjects = f.getAll('subject');

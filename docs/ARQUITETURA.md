@@ -50,7 +50,7 @@ O histórico interno **não é backup off-site**. Usuários devem exportar JSON 
 
 ## Regras de geração
 
-O período utiliza uma grade semanal de segunda a sexta, com seis aulas de 50 minutos por dia. O sistema verifica ocupação e disponibilidade de professores, salas e turmas; salas preferenciais e atendimento de formandos participam da avaliação das alternativas.
+O período utiliza grades de segunda a sexta, com seis posições por turno; de manhã cada período dura 50 minutos. O vespertino possui tabela própria e disponibilidade de professores independente. A oferta matutina conserva `load` como carga total de períodos ministrados e utiliza `practiceLoad`, `splitPractice` e `practiceRoom` opcionais. Em aulas, `kind` ausente significa normal e `practiceSession` identifica uma das duas repetições, sem associar alunos. O gerador utiliza máscaras exclusivas de professores, salas e ocupação integral das turmas, além de contadores por período para práticas divididas. Dados legados permanecem válidos sem migração destrutiva; a análise dos formandos escolhe uma sessão prática compatível e sinaliza casos não confirmáveis.
 
 A geração usa **heurística com backtracking limitado** e compara soluções encontradas. Não garante otimização global, nem exaustividade em problemas muito restritos. O atendimento de formandos verifica compatibilidade de horários das ofertas, **não** efetivação de matrícula, vagas ou pré-requisitos.
 

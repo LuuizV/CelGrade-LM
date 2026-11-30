@@ -9,7 +9,9 @@
         "Práticas simultâneas com professores e salas distintos."
       ],
       "Melhorado": [
-        "Verificação de carga por tipo, quadro, PDF e análise de sessões dos formandos."
+        "Verificação de carga por tipo, quadro, PDF e análise de sessões dos formandos.",
+        "Novo ícone de jasmim com seis tamanhos para Windows.",
+        "Verificação visual da grade e exportação de PDF no ambiente Electron."
       ]
     }
   },

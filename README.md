@@ -49,9 +49,9 @@ No cadastro da oferta, informe as aulas normais e marque **Possui aulas prática
 
 ### Regras principais
 
-- A grade atual contempla **segunda a sexta**, com **seis aulas de 50 minutos** entre **07h30 e 12h40**, incluindo intervalo de **09h10 a 09h20**.
+- A grade matutina contempla **segunda a sexta**, com **seis aulas de 50 minutos** entre **07h30 e 12h40**, incluindo intervalo de **09h10 a 09h20**. A grade vespertina possui seis horários entre **13h00 e 18h20**, intervalo de **16h30 a 16h40**, disponibilidade própria de professores e sala por oferta, sem vínculo obrigatório com turma.
 - Uma mesma sala, turma ou professor não pode ocupar dois horários simultaneamente.
-- A disponibilidade de professores e salas é obrigatória; a sala preferencial funciona como preferência.
+- A disponibilidade de professores é obrigatória em cada turno; de manhã, também se verifica a disponibilidade das salas. A sala preferencial da turma é uma preferência, e o laboratório indicado para práticas é usado na geração. No vespertino, a sala cadastrada por oferta é utilizada e considerada disponível.
 - A carga semanal é expressa em **aulas de 50 minutos**, não em horas semestrais.
 - O gerador considera aulas fixadas na alternativa selecionada e busca opções conforme as regras cadastradas.
 
