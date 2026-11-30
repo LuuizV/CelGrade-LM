@@ -39,6 +39,7 @@ async function run(){
  assert(await js("document.querySelector('#offer-load-total').textContent.includes('4')"));
  const formFits=await js("(()=>{const total=document.querySelector('#offer-load-total').getBoundingClientRect(),dialog=document.querySelector('#editor').getBoundingClientRect();return total.bottom<=dialog.bottom&&total.top>=dialog.top;})()");
  assert(formFits,'Total da oferta deve permanecer visível na janela de referência.');
+ assert(await js("(()=>{const b=document.querySelector('#form button[type=submit]').getBoundingClientRect(),d=document.querySelector('#editor').getBoundingClientRect();return b.bottom<=d.bottom&&b.top>=d.top;})()"),'Salvar oferta deve ficar visível.');
  await shot('oferta');
  assert.deepEqual(failures,[]);
  console.log('PASS: Electron, cartões práticos sem sobreposição, formulário, ícone multirresolução e PDF real.');

@@ -554,3 +554,11 @@ body:has(#tip:not([hidden])) main{padding-bottom:110px}
   .print-sheet.concurrent-practices .print-grid .print-lesson span{font-size:9px!important;line-height:1.14!important}
   .print-sheet.concurrent-practices .print-grid .print-lesson+.print-lesson{margin-top:2px!important}
 }
+
+/* Compactação somente no cadastro de ofertas; mantém os botões e o total no mesmo diálogo. */
+#editor:has(#offer-afternoon){padding:20px 24px}
+#editor:has(#offer-afternoon) h2{margin:0 0 13px}
+#fields:has(#offer-afternoon) input:not([type=checkbox]),#fields:has(#offer-afternoon) select{margin:4px 0 3px;padding:8px 10px;min-height:36px}
+#fields:has(#offer-afternoon){row-gap:8px}
+#editor:has(#offer-afternoon) #error:empty{margin:0;padding:0}
+#editor:has(#offer-afternoon) #form>.actions{margin-top:9px;justify-content:flex-end}
