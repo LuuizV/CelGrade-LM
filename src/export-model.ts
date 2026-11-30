@@ -68,7 +68,10 @@ export function buildModel(d:DB,p:Plan,mode:View):Model{
  });
  return {period:p.period,alternative:p.name,mode,draft:!!(Core.hardIssues(d,p.lessons).length||Core.completeness(d,p).length),sheets};
 }
-export const entryTitle=(e:Entry)=>e.subject+(e.practice?' · Prática'+(e.session?' P'+e.session:''):'');
+// Abrevia apenas o sufixo explícito de modalidade, sem mudar o cadastro ou a legenda.
+export const entryTitle=(e:Entry)=>e.subject.replace(/\s*[-–—·]\s*(?:te[oó]ric[ao]\s+e\s+pr[aá]tic[ao]|pr[aá]tic[ao]\s+e\s+te[oó]ric[ao])\s*$/iu,'').trim()||e.subject;
+export const entryKind=(e:Entry)=>e.practice?'Prática'+(e.session?' P'+e.session:''):'';
+
 export const entryDetail=(e:Entry,mode:View)=>e.room+(mode==='cohort'||!e.cohort?'':' · '+e.cohort);
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function html(m:Model):string{
@@ -76,7 +79,7 @@ export function html(m:Model):string{
  const sections=m.sheets.map(s=>'<section class="print-sheet institutional-sheet">'+header+'<div class="print-group-heading"><h2>'+esc(s.title)+'</h2></div>'+
  (m.draft?'<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>':'')+(s.note?'<p class="print-group-alert">'+esc(s.note)+'</p>':'')+
  '<table class="print-grid"><colgroup><col class="print-time-col">'+days.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+
- s.rows.map(r=>r.interval?'<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>':'<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(c=>'<td'+(c.span>1?' rowspan="'+c.span+'"':'')+'>'+c.entries.map(e=>'<div class="print-lesson"><strong>'+esc(entryTitle(e))+'</strong><span>'+esc(entryDetail(e,m.mode))+'</span></div>').join('')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+ s.rows.map(r=>r.interval?'<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>':'<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(c=>'<td class="'+(c.entries.length>1?'print-multiple':c.entries.length?'print-single':'print-vacant')+'"'+(c.span>1?' rowspan="'+c.span+'"':'')+'>'+c.entries.map(e=>'<div class="print-lesson"><strong>'+esc(entryTitle(e))+'</strong>'+(entryKind(e)?'<span class="print-kind">'+esc(entryKind(e))+'</span>':'')+'<span class="print-room">'+esc(entryDetail(e,m.mode))+'</span></div>').join('')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
  '<table class="print-legend"><colgroup><col class="print-code-col"><col class="print-subject-col"><col></colgroup><thead><tr><th>Código</th><th>Disciplina</th><th>Professor(a)</th></tr></thead><tbody>'+s.legend.map(e=>'<tr><td>'+esc(e.code)+'</td><td>'+esc(e.subject)+'</td><td>'+esc(e.teacher)+'</td></tr>').join('')+'</tbody></table></section>').join('');
  return '<div id="print-document" class="institutional-export" aria-hidden="true">'+(sections||header+'<p>Nenhuma aula disponível nesta visualização.</p>')+'</div>';
 }

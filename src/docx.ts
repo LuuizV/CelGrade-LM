@@ -1,4 +1,4 @@
-import {Model,days,palette as c,entryTitle,entryDetail} from './export-model';
+import {Model,days,palette as c,entryTitle,entryKind,entryDetail} from './export-model';
 // Open Packaging Convention: ZIP sem compressão, sem dependências ou macros.
 const xml=(s:unknown)=>String(s??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[x]!));
 const decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -17,7 +17,7 @@ export function zip(parts:Record<string,string>):Buffer{
 type Opt={bold?:boolean;size?:number;color?:string;align?:string;after?:number;before?:number;fill?:string;rule?:boolean};
 function p(text:string,o:Opt={}):string{
  return '<w:p><w:pPr>'+ (o.rule?'<w:pBdr><w:top w:val="single" w:sz="4" w:space="3" w:color="'+c.line+'"/></w:pBdr>':'')+
- (o.fill?'<w:shd w:val="clear" w:fill="'+o.fill+'"/>':'')+'<w:spacing w:before="'+(o.before??0)+'" w:after="'+(o.after??0)+'" w:line="240" w:lineRule="auto"/><w:jc w:val="'+(o.align??'left')+'"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+(o.bold?'<w:b/>':'')+'<w:color w:val="'+(o.color??c.ink)+'"/><w:sz w:val="'+(o.size??18)+'"/></w:rPr><w:t xml:space="preserve">'+xml(text)+'</w:t></w:r></w:p>';
+ (o.fill?'<w:shd w:val="clear" w:fill="'+o.fill+'"/>':'')+'<w:spacing w:before="'+(o.before??0)+'" w:after="'+(o.after??0)+'" w:line="220" w:lineRule="auto"/><w:jc w:val="'+(o.align??'left')+'"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>'+(o.bold?'<w:b/>':'')+'<w:color w:val="'+(o.color??c.ink)+'"/><w:sz w:val="'+(o.size??18)+'"/></w:rPr><w:t xml:space="preserve">'+xml(text)+'</w:t></w:r></w:p>';
 }
 function cell(body:string,width:number,opts:{fill?:string;merge?:'restart'|'continue';span?:number}={}){
  return '<w:tc><w:tcPr><w:tcW w:w="'+width+'" w:type="dxa"/>'+(opts.span?'<w:gridSpan w:val="'+opts.span+'"/>':'')+(opts.merge?'<w:vMerge'+(opts.merge==='restart'?' w:val="restart"':'')+'/>':'')+'<w:shd w:val="clear" w:fill="'+(opts.fill??c.white)+'"/><w:vAlign w:val="center"/></w:tcPr>'+ (body||'<w:p/>')+'</w:tc>';
@@ -37,7 +37,7 @@ export function createDocx(m:Model):Buffer{
   const rows=[row(['Horário',...days].map((d,i)=>head(d,widths[i])),360,true)];
   for(const r of s.rows){
    if(r.interval){rows.push(row([cell(p('INTERVALO · '+r.time,{size:16,color:c.green,align:'center',bold:true}),WIDTH,{span:7,fill:c.header})],240));continue;}
-   rows.push(row([cell(p(r.time,{size:17,bold:true}),widths[0]),...r.cells.map((a,i)=>cell(a.entries.map((e,j)=>p(entryTitle(e),{size:18,bold:true,rule:j>0,before:j>0?35:0})+p(entryDetail(e,m.mode),{size:16,color:c.secondary})).join(''),widths[i+1],{merge:a.continuation?'continue':a.span>1?'restart':undefined}))],480));
+   rows.push(row([cell(p(r.time,{size:17,bold:true}),widths[0]),...r.cells.map((a,i)=>cell(a.entries.map((e,j)=>p(entryTitle(e),{size:18,bold:true,rule:j>0,before:j>0?45:0})+(entryKind(e)?p(entryKind(e),{size:16,bold:true,color:c.green}):'')+p(entryDetail(e,m.mode),{size:16,color:c.secondary})).join(''),widths[i+1],{merge:a.continuation?'continue':a.span>1?'restart':undefined}))],360));
   }
   return p('QUADRO DE HORÁRIOS · CIÊNCIA DA COMPUTAÇÃO · PERÍODO LETIVO '+m.period,{bold:true,size:21,align:'center',color:c.white,fill:c.green,after:80})+
    p(m.alternative,{size:17,color:c.secondary,after:45})+p(s.title,{bold:true,size:27,color:c.green,after:100})+

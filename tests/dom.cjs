@@ -151,7 +151,7 @@ test('0.10.1: impressão possui página branca e blocos mesclados',async()=>{
   assert(documentPrint.querySelectorAll('.print-slot-row').length>=6);
   const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/style.css'),'utf8');
   assert.match(css,/:root,html,body,main,#content,#tables,#print-document,.print-sheet\s*\{\s*background:#fff!important/);
-  assert.match(css,/\.institutional-export \.print-grid tbody tr\.print-slot-row\{height:12mm!important/);
+  assert.match(css,/\.institutional-export \.print-grid tbody tr\.print-slot-row\{height:9mm!important/);
   assert.match(css,/\.print-grid \.print-lesson strong\{font-size:11px!important/);
  }finally{await a.close();}
 });

@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 0.10.2 — Refinamento de exportação
+
+### Melhorado
+- Células compactas em PDF e Word; identificação da prática em linha própria, sem redundância de modalidade no nome abreviado.
+
 ## 0.10.1 — Exportação institucional
 
 ### Adicionado

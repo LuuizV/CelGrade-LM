@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.10.2",
+    "date": "2026-11-30",
+    "title": "Refinamento das células de exportação",
+    "changes": {
+      "Melhorado": [
+        "Células PDF e Word mais compactas, com nome, prática e sala separados.",
+        "Nomes completos preservados na relação de disciplinas."
+      ]
+    }
+  },
+  {
     "version": "0.10.1",
     "date": "2026-11-30",
     "title": "Exportação institucional e Word editável",

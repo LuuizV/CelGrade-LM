@@ -19,3 +19,12 @@ test('exportação: vespertino, nomes longos, códigos e professores diferentes'
  assert.equal(s.title,'Grade Vespertina');assert.equal(s.rows[0].time,C.shiftTimes(true)[0]);assert.equal(s.rows[4].time,'16:30–16:40');
  assert.equal(s.legend[0].code,'DCET-0723');assert(xml.includes(d.subjects[0].name));assert(E.html(m).includes('DCET-0723'));
 });
+
+test('exportação: nome abreviado só na célula, tipo em linha própria e legenda integral',()=>{
+ const {d,p}=sample();d.subjects[0].name='APII - Teórica e Prática';const before=structuredClone(d);
+ const m=E.buildModel(d,p,'cohort'),h=E.html(m),x=unpack(W.createDocx(m))['word/document.xml'];
+ assert(h.includes('<strong>APII</strong><span class="print-kind">Prática P'));
+ assert(h.includes('APII - Teórica e Prática'));assert(!h.includes('Teórica e Prática · Prática'));
+ assert(x.includes('>APII</w:t>'));assert(x.includes('>APII - Teórica e Prática</w:t>'));assert(!x.includes('Teórica e Prática · Prática'));
+ assert.deepEqual(d,before);
+});
