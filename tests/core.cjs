@@ -86,3 +86,29 @@ test('0.9.4: janelas calculadas por turma e demanda dos formandos',()=>{
  const count=C.graduateDemand(d,'2027.1');assert(Array.isArray(count));
  assert(count.every(x=>x.count>=1));
 });
+
+
+test('práticas: ofertas legadas mantêm carga normal; carga por tipo é verificada',()=>{
+ const d=C.demo(),o=d.offers[0];assert.deepEqual(C.offerLoads(o),{normal:4,practice:0});
+ o.practiceLoad=2;const p={id:'p',period:o.period,lessons:[{id:'l',offer:o.id,day:0,slot:0,length:2,room:'r1',locked:false},{id:'l2',offer:o.id,day:1,slot:0,length:2,room:'r1',locked:false}]};
+ assert(C.completeness(d,p).some(x=>x.includes('práticas')));
+ assert(C.completeness(d,p).some(x=>x.includes('normais')));
+});
+test('práticas: duas metades podem compartilhar horários, terceira e teoria não',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);
+ for(const o of d.offers){o.practiceLoad=4;o.splitPractice=true;}
+ const a={id:'a',offer:'o1',day:2,slot:2,length:2,room:'r1',locked:false,kind:'practice'};
+ const b={...a,id:'b',offer:'o2',room:'r2',slot:3,length:1};
+ assert.deepEqual(C.hardIssues(d,[a,b]),[]);
+ assert(C.hardIssues(d,[a,{...b,kind:'normal'}]).some(x=>x.includes('Choque na turma')));
+ assert(C.hardIssues(d,[a,b,{...b,id:'c'}]).some(x=>x.includes('mais de duas')));
+ assert(C.hardIssues(d,[a,{...b,room:'r1'}]).some(x=>x.includes('sala')));
+});
+test('práticas: gerador aceita exemplo de quarta-feira com quatro períodos para cada professor',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);
+ for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>k>=14&&k<=17?1:0);}
+ const p=C.generate(d,'2027.1',undefined,12);
+ assert.deepEqual(C.hardIssues(d,p.lessons),[]);
+ assert.deepEqual(C.completeness(d,p),[]);
+ assert.equal(p.lessons.length,4);assert(p.lessons.every(l=>l.kind==='practice'&&l.day===2));
+});
