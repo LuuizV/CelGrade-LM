@@ -258,7 +258,7 @@ function printDocument(groups: {id: string; title: string; lessons: Lesson[]; af
                     const o=db.offers.find(x=>x.id===l.offer);
                     if (!o) return '<div class="print-lesson">Aula sem disciplina cadastrada</div>';
                     return '<div class="print-lesson subject-' + subjectTone(o.subject) + '">' +
-                        '<strong>' + esc(name('subjects',o.subject)) + '</strong>' +
+                        '<strong>' + esc(name('subjects',o.subject)) + (Core.lessonKind(l)==='practice' ? ' · Prática' : '') + '</strong>' +
                         '<span>' + esc(name('teachers',o.teacher)) + '</span>' +
                         '<span>' + esc(name('rooms',l.room)) + '</span></div>';
                 }).join('') : '<span class="print-empty">—</span>';
@@ -322,7 +322,7 @@ function renderTables() {
     }
     if (mode === 'graduate') {
         for (const g of Core.graduateReport(db, p)) {
-            const gLessons = p.lessons.filter(l => g.offers.includes(l.offer));
+            const gLessons = p.lessons.filter(l => g.lessonIds.includes(l.id));
             const morning = gLessons.filter(l => !lessonIsAfternoon(l));
             const afternoon = gLessons.filter(lessonIsAfternoon);
             if (morning.length || !afternoon.length)
@@ -338,7 +338,7 @@ function renderTables() {
         const breakSlot = g.afternoon ? 4 : 2;
         const breakLabel = g.afternoon ? '16:30–16:40 · INTERVALO' : '09:10–09:20 · INTERVALO';
         const shiftKey = g.afternoon ? 'afternoon' : 'morning';
-        return `<article class="panel"><div class="group-heading"><h2>${esc(g.title)} <span class="tag">${period}</span></h2>${mode==='cohort'?`<div class="cohort-actions"><button type="button" data-undo-cohort="${esc(g.id)}" ${hasCohortUndo(g.id)?'':'disabled'}>${navIcons.undo}Desfazer movimento</button></div>`:''}</div>${mode === 'graduate' ? graduateNote(g.id, p) : ''}<div class="print-warning">${[...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)].length ? 'RASCUNHO — esta grade contém conflitos ou cargas incompletas.' : ''}</div><div class="scroll"><table class="grid"><thead><tr><th>Horário</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${slotTimes.map((t, slot) => `${slot === breakSlot ? `<tr class="break"><td colspan="6">${breakLabel}</td></tr>` : ''}<tr><td class="time">${t}</td>${days.map((_, day) => { const ls = g.lessons.filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length); return `<td data-cohort="${mode === 'cohort' ? esc(g.id) : ''}" data-shift="${shiftKey}" data-day="${day}" data-slot="${slot}">${ls.map(l => { const o = db.offers.find(o => o.id === l.offer)!; return `<div class="lesson subject-${subjectTone(o.subject)} ${l.locked ? 'locked' : ''}" tabindex="0" role="button" aria-label="${l.locked ? 'Aula travada. Esta posição será preservada. Botão direito para alterar sala' : 'Selecionar aula; botão direito ou Shift+F10 para alterar sala'}" draggable="${mode === 'cohort' && !l.locked}" data-lesson="${l.id}">${slot === l.slot ? `<button data-lock="${l.id}" title="${l.locked ? 'Destravar aula' : 'Fixar aula'}">${navIcons[l.locked ? 'lock' : 'unlock']}</button>` : ''}<b>${esc(name('subjects', o.subject))}</b><small>${esc(name('teachers', o.teacher))}<br>${esc(name('rooms', l.room))}</small>${l.locked && slot === l.slot ? '<span class="lesson-lock-badge">Travada</span>' : ''}</div>`; }).join('') || '<div class="free">—</div>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></article>`;
+        return `<article class="panel"><div class="group-heading"><h2>${esc(g.title)} <span class="tag">${period}</span></h2>${mode==='cohort'?`<div class="cohort-actions"><button type="button" data-undo-cohort="${esc(g.id)}" ${hasCohortUndo(g.id)?'':'disabled'}>${navIcons.undo}Desfazer movimento</button></div>`:''}</div>${mode === 'graduate' ? graduateNote(g.id, p) : ''}<div class="print-warning">${[...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)].length ? 'RASCUNHO — esta grade contém conflitos ou cargas incompletas.' : ''}</div><div class="scroll"><table class="grid"><thead><tr><th>Horário</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${slotTimes.map((t, slot) => `${slot === breakSlot ? `<tr class="break"><td colspan="6">${breakLabel}</td></tr>` : ''}<tr><td class="time">${t}</td>${days.map((_, day) => { const ls = g.lessons.filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length); return `<td data-cohort="${mode === 'cohort' ? esc(g.id) : ''}" data-shift="${shiftKey}" data-day="${day}" data-slot="${slot}">${ls.map(l => { const o = db.offers.find(o => o.id === l.offer)!; return `<div class="lesson subject-${subjectTone(o.subject)} ${l.locked ? 'locked' : ''}" tabindex="0" role="button" aria-label="${l.locked ? 'Aula travada. Esta posição será preservada. Botão direito para alterar sala' : 'Selecionar aula; botão direito ou Shift+F10 para alterar sala'}" draggable="${mode === 'cohort' && !l.locked}" data-lesson="${l.id}">${slot === l.slot ? `<button data-lock="${l.id}" title="${l.locked ? 'Destravar aula' : 'Fixar aula'}">${navIcons[l.locked ? 'lock' : 'unlock']}</button>` : ''}<b>${esc(name('subjects', o.subject))}${Core.lessonKind(l)==='practice'?' · Prática':''}</b><small>${esc(name('teachers', o.teacher))}<br>${esc(name('rooms', l.room))}</small>${l.locked && slot === l.slot ? '<span class="lesson-lock-badge">Travada</span>' : ''}</div>`; }).join('') || '<div class="free">—</div>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></article>`;
     }).join('') || '<div class="panel">Nenhum registro para esta visualização.</div>';
     $('#tables').insertAdjacentHTML('beforeend', printDocument(groups, p, mode));
     $$('[data-undo-cohort]').forEach(b => b.onclick = () => undoMove(b.dataset.undoCohort!));
@@ -529,7 +529,7 @@ function renderList() {
                     ? '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(name('teachers',x.teacher))+'</strong></div><div><span>SALA</span><strong>'+esc(name('rooms',x.room||''))+'</strong></div></div>'+
                       chips([x.load+' aulas semanais','Vespertina (13:00–18:20)'])
                     : '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(name('teachers',x.teacher))+'</strong></div><div><span>TURMA</span><strong>'+esc(name('cohorts',x.cohort))+'</strong></div></div>'+
-                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),x.load+' aulas semanais','Matutina (07:30–12:40)']);}
+                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),x.load+' aulas semanais',...(x.practiceLoad?[Core.offerLoads(x).normal+' normais',x.practiceLoad+' práticas',...(x.splitPractice?['Turma dividida']:[]),...(x.practiceRoom?[name('rooms',x.practiceRoom)]:[])]:[]),'Matutina (07:30–12:40)']);}
             else if('available' in x){subtitle='Professor · '+period;badge='<span class="record-chip chip-ok">'+x.available.filter(Boolean).length+' horários</span>';
                 const subjects=[...new Set(db.offers.filter(o=>o.teacher===x.id&&o.period===period).map(o=>name('subjects',o.subject)))];
                 body='<div class="record-card-label">DISCIPLINAS MINISTRADAS</div>'+(subjects.length?chips(subjects):'<p class="muted">Sem ofertas neste período.</p>')+
@@ -601,7 +601,13 @@ function edit(id: string | null) {
             + `<label><input type="checkbox" name="afternoon" id="offer-afternoon" ${isAft ? 'checked' : ''}> Vespertina (13:00–18:20)</label>`
             + `<label id="offer-cohort-wrap" ${isAft ? 'hidden style="display:none"' : ''}>Turma<select name="cohort" ${isAft ? 'disabled' : 'required'}>${options(db.cohorts, x.cohort || '')}</select></label>`
             + `<label id="offer-room-wrap" ${isAft ? '' : 'hidden style="display:none"'}>Sala<select name="room" ${isAft ? 'required' : 'disabled'}>${options(roomItems, x.room || '')}</select></label>`
-            + field('load', 'Aulas semanais de 50 minutos', x.load || 2, 'number')
+            + `<label><span id="offer-load-title">Aulas normais semanais (50 minutos)</span><input name="load" type="number" required min="0" max="30" step="1" value="${esc(x.id ? Core.offerLoads(x).normal : 2)}"></label>`
+            + `<label id="offer-practice-toggle"><input type="checkbox" name="hasPractice" id="offer-has-practice" ${x.practiceLoad?'checked':''}> Possui aulas práticas</label>
+              <div id="offer-practice-fields"><label>Aulas práticas semanais (50 minutos)<input name="practiceLoad" type="number" min="1" max="30" step="1" value="${esc(x.practiceLoad||2)}"></label>
+              <label><input type="checkbox" name="splitPractice" ${x.splitPractice?'checked':''}> Dividir turma em duas partes</label>
+              <label>Laboratório<select name="practiceRoom">${options([{id:'',name:'Automático'},...roomItems],x.practiceRoom||'')}</select></label>
+              <p class="muted">Conte todos os períodos ministrados pelo professor, inclusive as repetições para a outra metade.</p></div>
+              <p id="offer-load-total" role="status"></p>`
             + `<p class="muted">Oferta para ${period}. Quando "Vespertina" estiver marcada, a disciplina vai para a grade da tarde na sala escolhida, sem vínculo com turma.</p>`;
     }
     if (page === 'graduates')
@@ -630,8 +636,28 @@ function edit(id: string | null) {
             roomSel.disabled = !isAft;
             roomSel.required = isAft;
         };
-        $('#offer-afternoon').onchange = toggleOfferShift;
-        toggleOfferShift();
+        const togglePractice = () => {
+            const isAft=$<HTMLInputElement>('#offer-afternoon').checked;
+            const has=$<HTMLInputElement>('#offer-has-practice');
+            const normal=$<HTMLInputElement>('[name=load]');
+            const practice=$<HTMLInputElement>('[name=practiceLoad]');
+            const enabled=!isAft&&has.checked;
+            $('#offer-practice-toggle').hidden=isAft;
+            $('#offer-practice-toggle').style.display=isAft?'none':'';
+            has.disabled=isAft;
+            $('#offer-practice-fields').hidden=!enabled;
+            $('#offer-practice-fields').style.display=enabled?'':'none';
+            $('#offer-practice-fields').querySelectorAll<HTMLInputElement|HTMLSelectElement>('input,select').forEach(el=>el.disabled=!enabled);
+            practice.required=enabled;
+            normal.min=enabled?'0':'1';
+            $('#offer-load-title').textContent=isAft?'Aulas semanais de 50 minutos':'Aulas normais semanais (50 minutos)';
+            $('#offer-load-total').textContent='Total: '+(Number(normal.value)+(enabled?Number(practice.value):0))+' períodos semanais';
+        };
+        $('#offer-afternoon').onchange = () => {toggleOfferShift();togglePractice();};
+        $('#offer-has-practice').onchange=togglePractice;
+        $<HTMLInputElement>('[name=load]').oninput=togglePractice;
+        $<HTMLInputElement>('[name=practiceLoad]').oninput=togglePractice;
+        toggleOfferShift();togglePractice();
     }
     $<HTMLDialogElement>('#editor').showModal();
 }
@@ -677,8 +703,18 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     } else {
         x.cohort = f.get('cohort');
     }
-    x.load = Number(f.get('load'));
+    const normal=Number(f.get('load'));
+    const practical=!x.afternoon&&f.has('hasPractice')?Number(f.get('practiceLoad')):0;
+    if(!Number.isInteger(normal)||normal<0||!Number.isInteger(practical)||practical<0||(f.has('hasPractice')&&!x.afternoon&&!practical)){
+        $('#error').textContent='Informe quantidades inteiras válidas de aulas normais e práticas.';return;
+    }
+    x.load=normal+practical;
+    if(practical){x.practiceLoad=practical;x.splitPractice=f.has('splitPractice');x.practiceRoom=String(f.get('practiceRoom')||'');}
     x.period = old?.period || period;
+    if(old && (old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || (old.practiceRoom||'')!==(x.practiceRoom||'') || !!old.afternoon!==!!x.afternoon)){
+        const affected=n.plans.filter(p=>p.lessons.some(l=>l.offer===x.id));
+        if(affected.length&&!await confirmInApp('Alterar oferta com grades existentes','A carga ou configuração mudou em '+affected.length+' alternativa(s). As aulas e cadeados existentes serão preservados; confira as pendências e regenere quando necessário.','Salvar oferta'))return;
+    }
 } if (page === 'graduates') {
     x.subjects = f.getAll('subject');
     x.active = f.has('active');

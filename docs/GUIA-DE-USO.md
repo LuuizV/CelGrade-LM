@@ -25,6 +25,10 @@ Siga esta ordem sugerida:
 
 A opção **Carregar exemplo** é destinada a testes e substitui os cadastros após confirmação. Não a utilize sobre dados reais sem backup.
 
+### Ofertas com práticas (matutino)
+
+Informe a carga normal e marque **Possui aulas práticas** para revelar a carga prática, a divisão em duas partes e o laboratório. O total conta os períodos do professor. Por exemplo, na quarta-feira, Algoritmos I e Estatística podem ocupar simultaneamente os períodos 3–4 e 5–6, cada uma em laboratório próprio, se os professores estiverem disponíveis. Cada metade cursa dois períodos em cada laboratório; a coordenação escolhe a distribuição dos alunos. No quadro e no PDF, os dois cartões são exibidos separadamente. O vespertino não possui essas opções.
+
 ## 3. Entender a grade
 
 O modelo atual possui seis aulas de 50 minutos, de segunda a sexta-feira:

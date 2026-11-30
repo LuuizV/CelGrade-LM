@@ -430,59 +430,57 @@ function bitCount(x: number): number { let n = 0; while (x) {
   x &= x - 1;
   n++;
 } return n; }
+/** Horários possíveis por oferta. Uma divisão sem sessões identificáveis exige revisão. */
+function attendanceOptions(o: Offer, lessons: Lesson[]) {
+  const normal = lessons.filter(l=>lessonKind(l)==='normal');
+  const practical = lessons.filter(l=>lessonKind(l)==='practice');
+  const count = (ls:Lesson[])=>ls.reduce((n,l)=>n+l.length,0);
+  const expected=offerLoads(o);
+  const choice=(ls:Lesson[])=>({id:o.id,mask:ls.reduce((m,l)=>m|lessonMask60(l,isAfternoon(o)),0n),lessonIds:ls.map(l=>l.id)});
+  if(count(normal)!==expected.normal || count(practical)!==expected.practice)
+    return {choices:[] as ReturnType<typeof choice>[],review:false};
+  if(!o.splitPractice) return {choices:[choice(lessons)],review:false};
+  const half=expected.practice/2;
+  // Dois blocos completos representam as duas repetições de forma inequívoca.
+  if(practical.length===2 && practical.every(l=>l.length===half))
+    return {choices:practical.map(l=>choice([...normal,l])),review:false};
+  // Sem identificação das sessões, não presumir que períodos avulsos sejam intercambiáveis.
+  return {choices:[] as ReturnType<typeof choice>[],review:true};
+}
 export function graduateReport(d: DB, p: Plan) {
-  const offerById = new Map(d.offers.map(o => [o.id, o]));
-  const masks = new Map<string, bigint>(), loads = new Map<string, number>();
-  for (const l of p.lessons) {
-    const afternoon = isAfternoon(offerById.get(l.offer));
-    masks.set(l.offer, (masks.get(l.offer) || 0n) | lessonMask60(l, afternoon));
-    loads.set(l.offer, (loads.get(l.offer) || 0) + l.length);
-  }
-  const offers = d.offers.filter(o => o.period === p.period), names = new Map(d.subjects.map(s => [s.id, s.name]));
-  return d.graduates.filter(g => g.active && g.period === p.period).map(g => {
-    const groups = g.subjects.map(subject => ({ subject, choices: offers.filter(o => o.subject === subject && loads.get(o.id) === o.load) })).sort((a, b) => a.choices.length - b.choices.length);
-    let best: string[] = [], nodes = 0, limited = false;
-    function choose(i: number, picked: string[], used: bigint) {
-      if (picked.length > best.length)
-        best = [...picked];
-      if (best.length === groups.length || picked.length + groups.length - i <= best.length)
-        return;
-      if (++nodes > 20000) {
-        limited = true;
-        return;
+  const offers=d.offers.filter(o=>o.period===p.period),names=new Map(d.subjects.map(s=>[s.id,s.name]));
+  const choicesByOffer=new Map(offers.map(o=>[o.id,attendanceOptions(o,p.lessons.filter(l=>l.offer===o.id))]));
+  type Choice = ReturnType<typeof attendanceOptions>['choices'][number];
+  return d.graduates.filter(g=>g.active&&g.period===p.period).map(g=>{
+    const groups=g.subjects.map(subject=>({subject,choices:offers.filter(o=>o.subject===subject).flatMap(o=>choicesByOffer.get(o.id)!.choices)})).sort((a,b)=>a.choices.length-b.choices.length);
+    let best:Choice[]=[],nodes=0,limited=false;
+    function choose(i:number,picked:Choice[],used:bigint){
+      if(picked.length>best.length)best=[...picked];
+      if(best.length===groups.length||picked.length+groups.length-i<=best.length)return;
+      if(++nodes>20000){limited=true;return;}
+      if(i===groups.length)return;
+      for(const choice of groups[i].choices){
+        if(!(used&choice.mask))choose(i+1,[...picked,choice],used|choice.mask);
+        if(best.length===groups.length)return;
       }
-      if (i === groups.length)
-        return;
-      for (const o of groups[i].choices) {
-        const m = masks.get(o.id) || 0n;
-        if (!(used & m))
-          choose(i + 1, [...picked, o.id], used | m);
-        if (best.length === groups.length)
-          return;
-      }
-      choose(i + 1, picked, used);
+      choose(i+1,picked,used);
     }
-    choose(0, [], 0n);
-    const fulfilled = new Set(best.map(id => offers.find(o => o.id === id)!.subject));
-    const missingIds = g.subjects.filter(id => !fulfilled.has(id));
-    const selected = best.map(id => offers.find(o => o.id === id)!).filter(Boolean);
-    const reasons = missingIds.map(subject => {
-      const subjectName = names.get(subject) || 'Disciplina';
-      const offered = offers.filter(o => o.subject === subject);
-      const choices = groups.find(x => x.subject === subject)?.choices || [];
-      if (!offered.length) return subjectName + ': não é oferecida neste período.';
-      if (!choices.length) return subjectName + ': faltam aulas dessa disciplina na grade.';
-      // Nomes obtidos dos horários reais das ofertas completas e escolhidas.
-      // Uma disciplina só é citada quando de fato coincide com alguma oferta disponível.
-      const conflicts = [...new Set(choices.flatMap(choice => selected.filter(other =>
-        ((masks.get(choice.id) || 0n) & (masks.get(other.id) || 0n)) !== 0n)
-        .map(other => names.get(other.subject) || other.subject)))];
-      if (conflicts.length)
-        return subjectName + ': coincide com as aulas de ' +
-          (conflicts.length === 1 ? conflicts[0] : conflicts.slice(0, -1).join(', ') + ' e ' + conflicts.at(-1)) + '.';
-      return subjectName + ': não foi possível confirmar um horário sem conflito.';
+    choose(0,[],0n);
+    const fulfilled=new Set(best.map(c=>offers.find(o=>o.id===c.id)!.subject));
+    const missingIds=g.subjects.filter(id=>!fulfilled.has(id));
+    const needsReview=(subject:string)=>offers.some(o=>o.subject===subject&&choicesByOffer.get(o.id)?.review);
+    const reasons=missingIds.map(subject=>{
+      const subjectName=names.get(subject)||'Disciplina';
+      const offered=offers.filter(o=>o.subject===subject);
+      const choices=groups.find(x=>x.subject===subject)?.choices||[];
+      if(!offered.length)return subjectName+': não é oferecida neste período.';
+      if(needsReview(subject))return subjectName+': revisar a distribuição das sessões práticas com a coordenação.';
+      if(!choices.length)return subjectName+': faltam aulas dessa disciplina na grade.';
+      const conflicts=[...new Set(choices.flatMap(choice=>best.filter(other=>(choice.mask&other.mask)!==0n).map(other=>names.get(offers.find(o=>o.id===other.id)!.subject)||'Disciplina')))];
+      if(conflicts.length)return subjectName+': coincide com as aulas de '+(conflicts.length===1?conflicts[0]:conflicts.slice(0,-1).join(', ')+' e '+conflicts.at(-1))+'.';
+      return subjectName+': não foi possível confirmar um horário sem conflito.';
     });
-    return { id: g.id, name: g.name, offers: best, ok: best.length === g.subjects.length, limited: limited && best.length !== g.subjects.length, missingIds, missing: missingIds.map(id => names.get(id)!), reasons };
+    return {id:g.id,name:g.name,offers:best.map(c=>c.id),lessonIds:best.flatMap(c=>c.lessonIds),ok:best.length===g.subjects.length,limited:(limited||missingIds.some(needsReview))&&best.length!==g.subjects.length,missingIds,missing:missingIds.map(id=>names.get(id)!),reasons};
   });
 }
 export function graduateChanges(d: DB, before: Plan, after: Plan): string[] {
@@ -491,6 +489,8 @@ export function graduateChanges(d: DB, before: Plan, after: Plan): string[] {
     const previous=old.get(r.id)!;
     return !r.ok&&(r.limited||r.offers.length<previous.offers.length||r.missingIds.some(id=>!previous.missingIds.includes(id)));
   }).map(r=>{
+    if(d.offers.some(o=>o.period===after.period&&o.splitPractice&&d.graduates.find(g=>g.id===r.id)?.subjects.includes(o.subject)))
+      return r.name+': '+r.reasons.join('; ');
     const selected=d.offers.filter(o=>r.offers.includes(o.id));
     const reasons=r.missingIds.map(subject=>{
       const title=d.subjects.find(s=>s.id===subject)?.name||subject;
@@ -566,7 +566,7 @@ export function move(d: DB, p: Plan, id: string, day: number, slot: number, room
     return { plan: next, red: ['Destrave a aula antes de mover'], yellow: [] };
   const offer = d.offers.find(o => o.id === source.offer)!;
   const sourceAfternoon = isAfternoon(offer);
-  const target = next.lessons.find(l => {
+  const targets = next.lessons.filter(l => {
     if (l.id === id) return false;
     const otherOffer = d.offers.find(o => o.id === l.offer);
     if (!otherOffer || isAfternoon(otherOffer) !== sourceAfternoon) return false;
@@ -574,6 +574,9 @@ export function move(d: DB, p: Plan, id: string, day: number, slot: number, room
     if (sourceAfternoon) return l.room === room;
     return otherOffer.cohort === offer.cohort && !canShareCohort(offer,{...source,room},otherOffer,l);
   });
+  if (targets.length > 1 || (isSplitPractice(offer,source) && targets.length))
+    return {plan:next,red:['Destino ocupado por aula incompatível; mova os blocos separadamente.'],yellow:[]};
+  const target = targets[0];
   if (target) {
     if (target.locked || target.length !== source.length || target.slot !== slot)
       return { plan: next, red: ['Troca exige blocos do mesmo tamanho, alinhados e destravados'], yellow: [] };
@@ -770,7 +773,8 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           if (sc[sub][offset + ch.start + k])
             conflict += weight; const adjacent = task.split && lessons.some(l => l.offer===task.o.id && lessonKind(l)==='practice' &&
           l.day===Math.floor(ch.start/6) && (l.slot+l.length===ch.start%6 || ch.start%6+task.length===l.slot));
-        return { ch, score: conflict * 8 + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - (adjacent ? 3 : 0) }; }).sort((a, b) => a.score - b.score);
+        const shared = task.split && task.c >= 0 ? splitCounts[task.c].slice(ch.start,ch.start+task.length).filter(n=>n===1).length : 0;
+        return { ch, score: conflict * 8 + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - (adjacent ? 3 : 0) - shared * 4 }; }).sort((a, b) => a.score - b.score);
       used[best] = true;
       for (const { ch } of scored) {
         tb[task.shift][task.t] |= ch.mask;
@@ -807,5 +811,5 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   }
   throw Error(anyTimeout ? 'Limite de busca atingido; isso não prova que não existe solução.' : 'Não existe grade viável com estas disponibilidades e aulas fixas.');
 }
-export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room].join(':'))).sort().join('|'); }
+export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice']:[])].join(':'))).sort().join('|'); }
 export function demo(): DB { const d = empty(); const all = () => Array(30).fill(1); d.rooms = [{ id: 'r1', name: 'Sala 101', available: all() }, { id: 'r2', name: 'Laboratório', available: all() }]; d.teachers = [{ id: 't1', name: 'Ana Oliveira', available: all() }, { id: 't2', name: 'Carlos Santos', available: all() }]; d.subjects = [{ id: 's1', name: 'Algoritmos' }, { id: 's2', name: 'Cálculo I' }, { id: 's3', name: 'Banco de Dados' }]; d.cohorts = [{ id: 'c1', name: 'Computação A', stage: 1, room: 'r1' }, { id: 'c2', name: 'Computação B', stage: 5, room: 'r2' }]; d.offers = [{ id: 'o1', subject: 's1', teacher: 't1', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o2', subject: 's2', teacher: 't2', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o3', subject: 's3', teacher: 't1', cohort: 'c2', period: '2027.1', load: 4 }]; d.graduates = [{ id: 'g1', name: 'João (exemplo)', period: '2027.1', subjects: ['s2', 's3'], active: true }]; return d; }

@@ -1,5 +1,19 @@
 [
-{
+  {
+    "version": "0.10.0",
+    "date": "2026-11-30",
+    "title": "Aulas práticas na grade matutina",
+    "changes": {
+      "Adicionado": [
+        "Carga normal e prática por oferta, laboratório e divisão de turma.",
+        "Práticas simultâneas com professores e salas distintos."
+      ],
+      "Melhorado": [
+        "Verificação de carga por tipo, quadro, PDF e análise de sessões dos formandos."
+      ]
+    }
+  },
+  {
     "version": "0.9.8",
     "date": "2026-11-25",
     "title": "Grade vespertina, código de disciplinas e exclusão de períodos",

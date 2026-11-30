@@ -112,3 +112,34 @@ test('práticas: gerador aceita exemplo de quarta-feira com quatro períodos par
  assert.deepEqual(C.completeness(d,p),[]);
  assert.equal(p.lessons.length,4);assert(p.lessons.every(l=>l.kind==='practice'&&l.day===2));
 });
+
+test('práticas: formandos escolhem sessões alternadas e casos ambíguos exigem revisão',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
+ for(const o of d.offers){o.practiceLoad=4;o.splitPractice=true;}
+ const lessons=[];for(let j=0;j<2;j++)for(let i=0;i<2;i++)lessons.push({id:'l'+j+i,offer:d.offers[j].id,day:2,slot:2+i*2,length:2,room:d.rooms[j].id,locked:false,kind:'practice'});
+ const p={id:'p',period:'2027.1',lessons};
+ const report=C.graduateReport(d,p)[0];assert(report.ok);assert.equal(report.lessonIds.length,2);
+ assert.deepEqual(C.cohortGaps(d,p),[]);
+ p.lessons=lessons.flatMap(l=>[{...l,length:1},{...l,id:l.id+'b',slot:l.slot+1,length:1}]);
+ assert(C.graduateReport(d,p)[0].limited);
+});
+test('práticas: blocos separados, cadeados e alteração de sala',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);
+ for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,14,15].includes(k)?1:0);}
+ const p=C.generate(d,'2027.1',undefined,9);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
+ assert.equal(new Set(p.lessons.map(l=>l.day)).size,2);
+ const l=p.lessons[0];l.locked=true;
+ assert.deepEqual(C.generate(d,'2027.1',p,2).lessons.find(x=>x.id===l.id),l);
+ assert(C.changeRoom(d,p,l.id,l.room).red.length);
+ l.locked=false;assert(C.changeRoom(d,p,l.id,d.rooms.find(r=>r.id!==l.room).id).red.length);
+});
+test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>{
+ const {Store}=require('../dist/storage'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-pratica-')),store=new Store(path.join(dir,'db.sqlite'));
+ try {const d=C.demo();d.plans=[C.generate(d,'2027.1',undefined,3)];d.plans[0].lessons[0].locked=true;const old=store.save(d);
+ const backup=JSON.parse(JSON.stringify(old));C.validate(backup);
+ const changed=structuredClone(old);changed.offers[0].practiceLoad=2;store.save(changed);
+ const restored=store.restore(store.history()[0].id,store.read().revision);
+ assert.deepEqual(restored.plans,backup.plans);assert.deepEqual(restored.offers,backup.offers);
+ }finally{store.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

@@ -43,6 +43,10 @@ O sistema funciona como aplicativo local para **Windows x64**. Não exige servid
 | **Proteção dos dados** | Banco SQLite local, backup em JSON e histórico de até 30 estados anteriores a salvamentos. |
 | **Atualizações** | Verificação de versões e instalação mediante consentimento, com backup prévio à atualização. |
 
+### Aulas práticas pela manhã
+
+No cadastro da oferta, informe as aulas normais e marque **Possui aulas práticas** para definir a carga de laboratório. Cada período tem 50 minutos; quatro práticas divididas representam dois períodos para cada metade da turma. Escolha o laboratório se necessário. Duas práticas de disciplinas diferentes podem ocorrer ao mesmo tempo na mesma turma, desde que ambas sejam divididas, com professores e salas distintos. A coordenação define as metades; os formandos com sessões não identificáveis são sinalizados para revisão. O turno vespertino conserva sua configuração própria.
+
 ### Regras principais
 
 - A grade atual contempla **segunda a sexta**, com **seis aulas de 50 minutos** entre **07h30 e 12h40**, incluindo intervalo de **09h10 a 09h20**.
