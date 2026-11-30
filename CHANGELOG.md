@@ -2,6 +2,15 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 0.10.1 — Exportação institucional
+
+### Adicionado
+- Exportação Word editável e local, por turma, professor ou formando.
+
+### Melhorado
+- PDF em paisagem com células brancas, sábado, blocos mesclados e relação de disciplinas.
+- Jasmim transparente no cabeçalho e controles Salvar PDF e Salvar Word.
+
 ## 0.10.0 — Aulas práticas matutinas
 
 ### Adicionado

@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.10.1",
+    "date": "2026-11-30",
+    "title": "Exportação institucional e Word editável",
+    "changes": {
+      "Adicionado": [
+        "Exportação local em Word (.docx) com tabelas editáveis."
+      ],
+      "Melhorado": [
+        "PDF institucional com fundo branco, blocos mesclados e relação de disciplinas.",
+        "Controles Salvar PDF e Salvar Word, e jasmim transparente na barra superior."
+      ]
+    }
+  },
+  {
     "version": "0.10.0",
     "date": "2026-11-30",
     "title": "Aulas práticas na grade matutina",

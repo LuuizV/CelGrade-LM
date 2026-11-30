@@ -1,7 +1,7 @@
 // Verificação do renderer real no Electron com dados exclusivamente fictícios.
 const {app,BrowserWindow,ipcMain}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const C=require('../dist/core'),{Store}=require('../dist/storage');
+const C=require('../dist/core'),{Store}=require('../dist/storage'),E=require('../dist/export-model'),W=require('../dist/docx');
 const root=path.resolve(__dirname,'..'),out=path.join(root,'visual-check'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-visual-'));
 const version=require('../package.json').version;
 fs.mkdirSync(out,{recursive:true});
@@ -21,6 +21,7 @@ async function run(){
  d.plans=[p];store.save(d);
  ipcMain.handle('read',()=>store.read());ipcMain.handle('save',(_e,n,reason)=>store.save(n,reason));ipcMain.handle('release-seen',()=>version);ipcMain.handle('release-ack',()=>{});ipcMain.handle('update-state',()=>({text:'Atual',ready:false,available:false}));
  ipcMain.handle('pdf',async()=>{const pdf=await win.webContents.printToPDF({landscape:true,printBackground:true,pageSize:'A4',preferCSSPageSize:true});fs.writeFileSync(path.join(out,'grade.pdf'),pdf);return true;});
+ ipcMain.handle('word',(_e,id,view,revision)=>{const data=store.read();assert.equal(data.revision,revision);const plan=data.plans.find(p=>p.id===id);fs.writeFileSync(path.join(out,'grade.docx'),W.createDocx(E.buildModel(data,plan,view)));return true;});
  win=new BrowserWindow({width:1440,height:920,useContentSize:true,show:false,icon:path.join(root,'build/icon.ico'),backgroundColor:'#F6F7F5',webPreferences:{preload:path.join(root,'dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  const failures=[];win.webContents.on('render-process-gone',(_e,info)=>failures.push(info.reason));win.webContents.on('preload-error',(_e,_p,error)=>failures.push(String(error)));
  await win.loadFile(path.join(root,'web/index.html'));
@@ -34,6 +35,10 @@ async function run(){
  await js("document.querySelector('#pdf').click();true");
  for(let i=0;i<80&&!fs.existsSync(path.join(out,'grade.pdf'));i++)await delay(100);
  const pdf=fs.readFileSync(path.join(out,'grade.pdf'));assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert(pdf.length>5000);
+ await js("document.querySelector('#word').click();true");
+ for(let i=0;i<80&&!fs.existsSync(path.join(out,'grade.docx'));i++)await delay(100);
+ assert.equal(fs.readFileSync(path.join(out,'grade.docx')).readUInt32LE(0),0x04034b50);
+ assert.deepEqual(store.read().plans,d.plans);
  await js("document.querySelector('[data-page=offers]').click();document.querySelector('[data-edit=o1]').click();true");
  await wait("document.querySelector('#editor').open && !document.querySelector('#offer-practice-fields').hidden");
  assert(await js("document.querySelector('#offer-load-total').textContent.includes('4')"));

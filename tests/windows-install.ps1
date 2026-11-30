@@ -10,7 +10,7 @@ function Check-Icon([string]$file,[string]$name){
   $bmp.Save((Join-Path (Resolve-Path 'visual-check').Path "$name.png"),[System.Drawing.Imaging.ImageFormat]::Png)
   $bmp.Dispose();$icon.Dispose()
 }
-$installer='release/CelGrade-LM-Setup-0.10.0.exe'
+$installer='release/CelGrade-LM-Setup-0.10.1.exe'
 Check-Icon 'release/win-unpacked/CelGrade LM.exe' 'executavel-icon'
 Check-Icon $installer 'instalador-icon'
 $target=Join-Path $env:RUNNER_TEMP 'celgrade-0100-smoke'

@@ -11,7 +11,8 @@ for(const r of releases){
 }
 const history='var ReleaseHistory='+JSON.stringify({version:manifest.version,releases})+';\n';
 fs.writeFileSync('web/core.js','var Core={};(function(exports){\n'+fs.readFileSync('dist/core.js','utf8')+'\n})(Core);');
-fs.writeFileSync('web/renderer.js',history+'(function(exports){\n'+fs.readFileSync('dist/renderer.js','utf8')+'\n})({});');
+const exportModel='var ExportModel={};(function(exports,require){\n'+fs.readFileSync('dist/export-model.js','utf8')+'\n})(ExportModel,()=>Core);\n';
+fs.writeFileSync('web/renderer.js',history+exportModel+'(function(exports){\n'+fs.readFileSync('dist/renderer.js','utf8')+'\n})({});');
 fs.writeFileSync('web/worker.js',`importScripts('core.js');
 onmessage=e=>{
  const {db,period,base,seed}=e.data;

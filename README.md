@@ -133,3 +133,7 @@ O projeto está em evolução. Resultados e PDFs devem ser conferidos por quem o
 ### Licenciamento
 
 Este repositório ainda **não possui um arquivo de licença de software**. O fato de o código estar visível publicamente no GitHub não significa, por si só, que seu uso, modificação ou redistribuição por terceiros estejam autorizados. Uma licença poderá ser definida pelo responsável pelo projeto.
+
+### Exportação de horários
+
+Use **Salvar PDF** ou **Salvar Word** para exportar a visualização selecionada. O documento A4 em paisagem inclui a grade, coluna de sábado (sem alterar o gerador de segunda a sexta), salas e relação de disciplinas e professores. O DOCX é editável offline, sem alterar a base local.

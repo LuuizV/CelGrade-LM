@@ -4,6 +4,8 @@ import { Store } from './storage';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { empty, validate, DB } from './core';
+import { buildModel, fileName, isView } from './export-model';
+import { createDocx } from './docx';
 let win: BrowserWindow;
 let store: Store;
 const dataPath = () => path.join(app.getPath('userData'), 'celgrade.sqlite');
@@ -32,8 +34,17 @@ else
         ipcMain.handle('import', async () => { const pick = await dialog.showOpenDialog(win, { filters: [{ name: 'Backup CelGrade LM', extensions: ['json'] }], properties: ['openFile'] }); if (pick.canceled)
             return null; const stat = await fs.stat(pick.filePaths[0]); if (stat.size > 10e6)
             throw Error('Backup maior que 10 MB'); const d = JSON.parse(await fs.readFile(pick.filePaths[0], 'utf8')); validate(d); d.revision = read().revision; return d; });
-        ipcMain.handle('pdf', async () => { const out = await dialog.showSaveDialog(win, { defaultPath: 'CelGrade-LM.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] }); if (out.canceled || !out.filePath)
+        ipcMain.handle('pdf', async (_e,period:unknown,view:unknown) => { const out = await dialog.showSaveDialog(win, { defaultPath: typeof period==='string'&&/^\d{4}\.\d$/.test(period)&&isView(view)?fileName(period,view,'pdf'):'CelGrade-LM.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] }); if (out.canceled || !out.filePath)
             return false; const bytes = await win.webContents.printToPDF({ landscape: true, printBackground: true, pageSize: 'A4', preferCSSPageSize: true }); await fs.writeFile(out.filePath, bytes); return true; });
+        ipcMain.handle('word',async (_e,id:unknown,view:unknown,revision:unknown)=>{
+            if(typeof id!=='string'||!isView(view))throw Error('Visualização inválida.');
+            const data=read();if(data.revision!==revision)throw Error('A grade mudou. Selecione novamente a alternativa.');
+            const plan=data.plans.find(p=>p.id===id);if(!plan)throw Error('Alternativa não encontrada.');
+            const model=buildModel(data,plan,view);
+            const out=await dialog.showSaveDialog(win,{defaultPath:fileName(plan.period,view,'docx'),filters:[{name:'Documento Word',extensions:['docx']}]});
+            if(out.canceled||!out.filePath)return false;
+            await fs.writeFile(out.filePath,createDocx(model));return true;
+        });
         app.on('second-instance', () => { if (win.isMinimized())
             win.restore(); win.focus(); });
         setupUpdates(win, store);

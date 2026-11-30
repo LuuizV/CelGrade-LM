@@ -1,6 +1,7 @@
 import type { DB, Plan, Lesson } from './core';
 declare const ReleaseHistory: {version:string; releases: {version:string; date:string; title:string; changes:Record<string,string[]>}[]};
 declare const Core: typeof import('./core');
+declare const ExportModel: typeof import('./export-model');
 declare global {
     interface Window {
         desktop?: {
@@ -22,7 +23,8 @@ declare global {
             folder: () => Promise<void>;
             export: () => Promise<boolean>;
             import: () => Promise<DB | null>;
-            pdf: () => Promise<boolean>;
+            pdf: (period?:string, view?:string) => Promise<boolean>;
+            word?: (id:string, view:string, revision:number) => Promise<boolean>;
         };
     }
 }
@@ -32,7 +34,7 @@ const esc = (x: unknown) => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 let db: DB, period = '', page = 'schedule', planId = '', busy = false, dragId = '', editing: string | null = null;
 let undo: {plan: Plan; cohort: string}[] = [];
 let noticeTimer: ReturnType<typeof setTimeout> | null = null;
-let selectedView = 'cohort', saving = false;
+let selectedView = 'cohort', saving = false, exporting = false;
 let graduateExpanded = localStorage.getItem('celgrade-graduates-expanded') !== 'false';
 let renamingPlan: string | null = null;
 let lastRenderedPage: string | null = null;
@@ -57,6 +59,7 @@ const iconPaths: Record<string,string> = {
     generate: '<path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3ZM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15ZM4.5 14l.8 1.7L7 16.5l-1.7.8L4.5 19l-.8-1.7L2 16.5l1.7-.8L4.5 14Z"/>',
     add: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
     undo: '<path d="M3 8h12a6 6 0 0 1 0 12h-2M3 8l5-5M3 8l5 5"/>',
+    word: '<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM15 3v5h4M7 12l2 5 3-5 3 5 2-5"/>',
     pdf: '<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM15 3v5h4M12 11v6m-3-3 3 3 3-3"/>',
     lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path class="lock-shackle" d="M8 10V7a4 4 0 1 1 8 0v3"/><path d="M12 14v3"/>',
     unlock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path class="lock-shackle" d="M8 10V7a4 4 0 0 1 7.5-2"/><path d="M12 14v3"/>',
@@ -162,7 +165,7 @@ async function save(next: DB, reason = 'Alteração de ' + (labels[page] || page
     }
 }
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); notice('Não foi possível concluir: ' + String(event.reason), true); });
-function button(id: string, text: string, cls = '') { const key = ({generate:'generate',add:'add',undo:'undo','rename-plan':'edit',pdf:'pdf',export:'backup',import:'folder'} as Record<string,string>)[id]; return `<button id="${id}" class="${cls}">${key ? navIcons[key] : ''}${text.replace(/^[✦+] /, '')}</button>`; }
+function button(id: string, text: string, cls = '') { const key = ({generate:'generate',add:'add',undo:'undo','rename-plan':'edit',pdf:'pdf',word:'word',export:'backup',import:'folder'} as Record<string,string>)[id]; return `<button id="${id}" class="${cls}">${key ? navIcons[key] : ''}${text.replace(/^[✦+] /, '')}</button>`; }
 function options(items: {
     id: string;
     name: string;
@@ -199,7 +202,7 @@ function renderSchedule() {
     if (!plan())
         planId = plans.at(-1)?.id || '';
     const p = plan();
-    $('#content').innerHTML = `<div class="panel no-print schedule-tools"><div id="schedule-status"></div><div class="actions"><div class="command-group"><small>GERAÇÃO</small><div class="actions">${button('generate','✦ Gerar outra alternativa','primary')}<select id="plans" aria-label="Selecionar alternativa" class="plan-select"><option value="">Selecione uma grade</option>${plans.map(x=>`<option value="${esc(x.id)}" data-status="${planStatus(x)}" ${x.id===planId?'selected':''}>${planStatus(x)==='green'?'🟢':planStatus(x)==='yellow'?'🟡':'🔴'} ${esc(x.name)}</option>`).join('')}</select>${button('rename-plan','Renomear')}${button('cancel-generation','Cancelar busca')}</div></div><div class="command-group"><small>ALTERNATIVAS</small><div class="actions"><div class="delete-pair"><button id="delete-plan" class="delete-action" type="button" title="Excluir apenas a alternativa selecionada">${navIcons.delete}Excluir uma</button><button id="delete-all-plans" class="delete-action" type="button" title="Excluir todas as alternativas deste período">Excluir todas</button></div></div></div><div class="command-group"><small>EXPORTAÇÃO E VISUALIZAÇÃO</small><div class="actions">${button('pdf','Baixar PDF')}<select id="view"><option value="cohort">Por turma</option><option value="teacher">Por professor</option><option value="graduate">Por formando</option></select></div></div></div><p class="muted">As alternativas anteriores são preservadas. O cadeado fixa uma aula. Arraste ou clique na aula e depois no destino para mover ou trocar blocos da mesma turma. Esc cancela. Botão direito altera a sala.</p><div id="schedule-diagnostics"></div>${!db.offers.length ? button('demo','Carregar exemplo fictício') : ''}</div><div id="report"></div><div id="tables"></div>`;
+    $('#content').innerHTML = `<div class="panel no-print schedule-tools"><div id="schedule-status"></div><div class="actions"><div class="command-group"><small>GERAÇÃO</small><div class="actions">${button('generate','✦ Gerar outra alternativa','primary')}<select id="plans" aria-label="Selecionar alternativa" class="plan-select"><option value="">Selecione uma grade</option>${plans.map(x=>`<option value="${esc(x.id)}" data-status="${planStatus(x)}" ${x.id===planId?'selected':''}>${planStatus(x)==='green'?'🟢':planStatus(x)==='yellow'?'🟡':'🔴'} ${esc(x.name)}</option>`).join('')}</select>${button('rename-plan','Renomear')}${button('cancel-generation','Cancelar busca')}</div></div><div class="command-group"><small>ALTERNATIVAS</small><div class="actions"><div class="delete-pair"><button id="delete-plan" class="delete-action" type="button" title="Excluir apenas a alternativa selecionada">${navIcons.delete}Excluir uma</button><button id="delete-all-plans" class="delete-action" type="button" title="Excluir todas as alternativas deste período">Excluir todas</button></div></div></div><div class="command-group"><small>EXPORTAÇÃO E VISUALIZAÇÃO</small><div class="actions">${button('pdf','Salvar PDF')}${button('word','Salvar Word')}<select id="view"><option value="cohort">Por turma</option><option value="teacher">Por professor</option><option value="graduate">Por formando</option></select></div></div></div><p class="muted">As alternativas anteriores são preservadas. O cadeado fixa uma aula. Arraste ou clique na aula e depois no destino para mover ou trocar blocos da mesma turma. Esc cancela. Botão direito altera a sala.</p><div id="schedule-diagnostics"></div>${!db.offers.length ? button('demo','Carregar exemplo fictício') : ''}</div><div id="report"></div><div id="tables"></div>`;
     $('#generate').onclick = generate;
     $('#cancel-generation').hidden = true;
     $<HTMLSelectElement>('#view').value = selectedView;
@@ -208,7 +211,9 @@ function renderSchedule() {
     $('#delete-plan').onclick = deletePlan;
     $('#delete-all-plans').onclick = deleteAllPlans;
     updatePlanSelect();
-    $('#pdf').onclick = pdf;
+    $('#pdf').onclick = () => void exportSchedule('pdf');
+    $('#word').onclick = () => void exportSchedule('docx');
+    $<HTMLButtonElement>('#word').disabled = !window.desktop?.word;
     $('#view').onchange = () => { selectedView = $<HTMLSelectElement>('#view').value; clearDrag(); renderTables(); };
     if ($('#demo'))
         $('#demo').onclick = async () => { if (!await confirmInApp('Carregar exemplo', 'Isso substituirá os cadastros e grades atuais.', 'Carregar exemplo', true))
@@ -240,48 +245,6 @@ function renderSchedule() {
     renderTables();
 }
 // Documento independente da interface: grade limpa para PDF e impressão A4.
-function printDocument(groups: {id: string; title: string; lessons: Lesson[]; afternoon: boolean}[], p: Plan, mode: string): string {
-    const lessonList = (lessons: Lesson[], day: number, slot: number) => lessons
-        .filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length)
-        .sort((a,b) => a.id.localeCompare(b.id));
-    const issues = [...Core.hardIssues(db,p.lessons),...Core.completeness(db,p)];
-    const header = '<div class="print-document-header"><div class="print-kicker">PLANEJAMENTO ACADÊMICO</div>' +
-        '<h1>Quadro de horários</h1><p>Período letivo ' + esc(period) + ' <span>·</span> ' + esc(p.name) + '</p></div>';
-    const sheets = groups.map(g => {
-        const concurrent = days.some((_,day)=>Core.shiftTimes(g.afternoon).some((_,slot)=>lessonList(g.lessons,day,slot).length>1));
-        const slotTimes = Core.shiftTimes(g.afternoon);
-        const breakSlot = g.afternoon ? 4 : 2;
-        const breakLabel = g.afternoon ? '16:30–16:40' : '09:10–09:20';
-        const rows = slotTimes.map((time,slot) => {
-            const cells = days.map((_,day) => {
-                const active = lessonList(g.lessons,day,slot);
-                const contents = active.length ? active.map(l => {
-                    const o=db.offers.find(x=>x.id===l.offer);
-                    if (!o) return '<div class="print-lesson">Aula sem disciplina cadastrada</div>';
-                    return '<div class="print-lesson subject-' + subjectTone(o.subject) + '">' +
-                        '<strong>' + esc(name('subjects',o.subject)) + (Core.lessonKind(l)==='practice' ? ' · Prática' : '') + '</strong>' +
-                        '<span>' + esc(name('teachers',o.teacher)) + '</span>' +
-                        '<span>' + esc(name('rooms',l.room)) + '</span></div>';
-                }).join('') : '<span class="print-empty">—</span>';
-                return '<td>' + contents + '</td>';
-            }).join('');
-            const interval = slot === breakSlot
-                ? '<tr class="print-interval" aria-label="Intervalo"><td colspan="6">INTERVALO <span>' + breakLabel + '</span></td></tr>'
-                : '';
-            return interval + '<tr class="print-slot-row"><th scope="row">' + esc(time) + '</th>' + cells + '</tr>';
-        }).join('');
-        const status = mode==='graduate' ? Core.graduateReport(db,p).find(r=>r.id===g.id) : null;
-        const note = status && !status.ok ? '<p class="print-group-alert">Atendimento parcial: ' + esc(status.reasons.join('; ')) + '</p>' : '';
-        return '<section class="print-sheet'+(concurrent?' concurrent-practices':'')+'"><div class="print-group-heading"><h2>' + esc(g.title) +
-            '</h2><span>' + esc(period) + '</span></div>' + note +
-            '<table class="print-grid"><thead><tr><th scope="col">Horário</th>' +
-            days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('') +
-            '</tr></thead><tbody>' + rows + '</tbody></table></section>';
-    }).join('');
-    return '<div id="print-document" aria-hidden="true"'+(sheets.includes('concurrent-practices')?' class="has-practical-overlap"':'')+'>' + header +
-        (issues.length ? '<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>' : '') +
-        (sheets || '<p>Nenhuma turma ou aula disponível nesta visualização.</p>') + '</div>';
-}
 function renderTables() {
     const p = plan();
     if (!p) {
@@ -289,49 +252,7 @@ function renderTables() {
         return;
     }
     const mode = ($<HTMLSelectElement>('#view')?.value || 'cohort');
-    let groups: {
-        id: string;
-        title: string;
-        lessons: Lesson[];
-        afternoon: boolean;
-    }[] = [];
-    const lessonIsAfternoon = (l: Lesson) => Core.isAfternoon(db.offers.find(o => o.id === l.offer));
-    if (mode === 'cohort') {
-        for (const c of db.cohorts) {
-            if (!db.offers.some(o => o.cohort === c.id && o.period === period && !Core.isAfternoon(o))) continue;
-            const morningLessons = p.lessons.filter(l => {
-                const o = db.offers.find(x => x.id === l.offer);
-                return o?.cohort === c.id && !Core.isAfternoon(o);
-            });
-            groups.push({ id: c.id, title: c.name + ' · ' + c.stage + 'º semestre', lessons: morningLessons, afternoon: false });
-        }
-        if (db.offers.some(o => o.period === period && Core.isAfternoon(o))) {
-            groups.push({ id: '__afternoon__', title: 'Grade Vespertina', lessons: p.lessons.filter(lessonIsAfternoon), afternoon: true });
-        }
-    }
-    if (mode === 'teacher') {
-        for (const t of db.teachers) {
-            const tLessons = p.lessons.filter(l => db.offers.find(o => o.id === l.offer)?.teacher === t.id);
-            if (!tLessons.length) continue;
-            const morning = tLessons.filter(l => !lessonIsAfternoon(l));
-            const afternoon = tLessons.filter(lessonIsAfternoon);
-            if (morning.length)
-                groups.push({ id: t.id, title: t.name, lessons: morning, afternoon: false });
-            if (afternoon.length)
-                groups.push({ id: t.id, title: t.name + ' · Vespertino', lessons: afternoon, afternoon: true });
-        }
-    }
-    if (mode === 'graduate') {
-        for (const g of Core.graduateReport(db, p)) {
-            const gLessons = p.lessons.filter(l => g.lessonIds.includes(l.id));
-            const morning = gLessons.filter(l => !lessonIsAfternoon(l));
-            const afternoon = gLessons.filter(lessonIsAfternoon);
-            if (morning.length || !afternoon.length)
-                groups.push({ id: g.id, title: g.name + (g.ok ? '' : ' · atendimento parcial'), lessons: morning, afternoon: false });
-            if (afternoon.length)
-                groups.push({ id: g.id, title: g.name + ' · Vespertino' + (g.ok ? '' : ' · atendimento parcial'), lessons: afternoon, afternoon: true });
-        }
-    }
+    const groups = ExportModel.groupsFor(db,p,ExportModel.isView(mode)?mode:'cohort');
     const printHeader = '<div id="print-header"><div class="print-eyebrow">PLANEJAMENTO ACADÊMICO</div><h1>Quadro de horários</h1><p>Período letivo ' + esc(period) + ' · ' + esc(p.name) + '</p></div>';
     $('#tables').classList.add('schedule-tables');
     $('#tables').innerHTML = groups.map(g => {
@@ -341,7 +262,7 @@ function renderTables() {
         const shiftKey = g.afternoon ? 'afternoon' : 'morning';
         return `<article class="panel"><div class="group-heading"><h2>${esc(g.title)} <span class="tag">${period}</span></h2>${mode==='cohort'?`<div class="cohort-actions"><button type="button" data-undo-cohort="${esc(g.id)}" ${hasCohortUndo(g.id)?'':'disabled'}>${navIcons.undo}Desfazer movimento</button></div>`:''}</div>${mode === 'graduate' ? graduateNote(g.id, p) : ''}<div class="print-warning">${[...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)].length ? 'RASCUNHO — esta grade contém conflitos ou cargas incompletas.' : ''}</div><div class="scroll"><table class="grid"><thead><tr><th>Horário</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${slotTimes.map((t, slot) => `${slot === breakSlot ? `<tr class="break"><td colspan="6">${breakLabel}</td></tr>` : ''}<tr><td class="time">${t}</td>${days.map((_, day) => { const ls = g.lessons.filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length); return `<td data-cohort="${mode === 'cohort' ? esc(g.id) : ''}" data-shift="${shiftKey}" data-day="${day}" data-slot="${slot}">${ls.map(l => { const o = db.offers.find(o => o.id === l.offer)!; return `<div class="lesson subject-${subjectTone(o.subject)} ${l.locked ? 'locked' : ''}" tabindex="0" role="button" aria-label="${l.locked ? 'Aula travada. Esta posição será preservada. Botão direito para alterar sala' : 'Selecionar aula; botão direito ou Shift+F10 para alterar sala'}" draggable="${mode === 'cohort' && !l.locked}" data-lesson="${l.id}">${slot === l.slot ? `<button data-lock="${l.id}" title="${l.locked ? 'Destravar aula' : 'Fixar aula'}">${navIcons[l.locked ? 'lock' : 'unlock']}</button>` : ''}<b>${esc(name('subjects', o.subject))}${Core.lessonKind(l)==='practice'?' · Prática':''}</b><small>${esc(name('teachers', o.teacher))}<br>${esc(name('rooms', l.room))}</small>${l.locked && slot === l.slot ? '<span class="lesson-lock-badge">Travada</span>' : ''}</div>`; }).join('') || '<div class="free">—</div>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></article>`;
     }).join('') || '<div class="panel">Nenhum registro para esta visualização.</div>';
-    $('#tables').insertAdjacentHTML('beforeend', printDocument(groups, p, mode));
+    $('#tables').insertAdjacentHTML('beforeend', ExportModel.html(ExportModel.buildModel(db,p,ExportModel.isView(mode)?mode:'cohort')));
     $$('[data-undo-cohort]').forEach(b => b.onclick = () => undoMove(b.dataset.undoCohort!));
     $$('[data-lesson]').forEach(el => {
         el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openRoomEditor(el.dataset.lesson!); };
@@ -461,21 +382,23 @@ async function undoMove(cohort: string) {
     try{await save(n,'Antes de desfazer movimento da turma');undo.splice(index,1);render();notice('Movimento desfeito.');}
     catch(e){notice(explainError(e,'Desfazer movimento'),true);}
 }
-async function pdf() { if (!plan()) {
-    notice('Selecione uma grade primeiro.');
-    return;
-} const p = plan()!; const issues = [...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)]; if (issues.length && !await confirmInApp('Exportar grade com pendências', issues.join('\n'), 'Exportar rascunho'))
-    return; try {
-    if (window.desktop) {
-        if (await window.desktop.pdf())
-            notice('PDF salvo.');
-    }
-    else
-        window.print();
+async function exportSchedule(format:'pdf'|'docx') {
+    if(exporting||busy||saving)return;
+    const p=plan();if(!p){notice('Selecione uma grade primeiro.');return;}
+    const view=ExportModel.isView(selectedView)?selectedView:'cohort';
+    const issues=[...Core.hardIssues(db,p.lessons),...Core.completeness(db,p)];
+    exporting=true;
+    try{
+      if(issues.length&&!await confirmInApp('Exportar grade com pendências',issues.join('\n'),'Exportar rascunho'))return;
+      if(format==='pdf'){
+        if(window.desktop){if(await window.desktop.pdf(p.period,view))notice('PDF salvo.');}
+        else window.print();
+      }else if(window.desktop?.word){
+        if(await window.desktop.word(p.id,view,db.revision))notice('Documento Word salvo.');
+      }else notice('A exportação Word está disponível no aplicativo desktop.',true);
+    }catch(e){notice(explainError(e,'Exportação'),true);}
+    finally{exporting=false;}
 }
-catch (e) {
-    notice(String(e), true);
-} }
 async function generate() {
     if (busy || saving)
         return;

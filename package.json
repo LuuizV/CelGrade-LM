@@ -1,13 +1,13 @@
 {
   "name": "celgrade-lm",
   "productName": "CelGrade LM",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "private": true,
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc && node scripts/build-web.cjs",
     "start": "npm run build && electron .",
-    "test": "npm run build && node --test tests/core.cjs tests/regression.cjs tests/dom.cjs tests/updates.cjs tests/changelog.cjs tests/vespertina.cjs",
+    "test": "npm run build && node --test tests/core.cjs tests/regression.cjs tests/dom.cjs tests/updates.cjs tests/changelog.cjs tests/vespertina.cjs tests/export.cjs",
     "package:win": "npm run build && node scripts/generate-icon.cjs && electron-builder --win nsis --x64 --publish never",
     "test:visual": "electron tests/visual.cjs"
   },

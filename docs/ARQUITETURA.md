@@ -88,3 +88,7 @@ O comando `npm test` compila o projeto e executa os testes. O workflow `.github/
 O repositório [CelGrade-LM-Releases](https://github.com/LuuizV/CelGrade-LM-Releases) abriga os instaladores e o feed de atualização. Existem também workflows de publicação por versão nesse repositório; consulte [ATUALIZACOES.md](../ATUALIZACOES.md) antes de criar uma nova publicação.
 
 A publicação de uma nova versão do aplicativo **não é necessária** para corrigir somente a documentação.
+
+## Exportação
+
+`export-model.ts` produz um modelo de leitura com grupos, células mescladas e relação de disciplinas. O renderer converte esse modelo em HTML para impressão Electron; o processo principal gera DOCX por OOXML/ZIP sem dependência de editor instalado. O IPC de Word recebe identificador da alternativa, visualização e revisão; os dados são lidos do SQLite sem salvar.

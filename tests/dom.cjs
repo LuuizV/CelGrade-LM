@@ -107,9 +107,9 @@ test('0.9.0: PDF separado agrupa aulas duplas e exibe professores e salas',async
   assert.match(doc.textContent,/Sala 101/);
   assert.equal(doc.textContent.includes(' · dupla'),false);
   assert.equal(doc.querySelectorAll('.print-grid').length,2);
-  assert.equal(doc.querySelectorAll('.print-grid td[rowspan]').length,0,'Cada aula aparece separadamente nos dois horários');
+  assert(doc.querySelectorAll('.print-grid td[rowspan]').length>0,'Blocos consecutivos são mesclados');
   assert.equal([...doc.querySelectorAll('.print-sheet:first-of-type .print-lesson strong')]
-    .filter(x=>x.textContent==='Algoritmos').length,2,'Disciplina dupla deve aparecer em ambas as linhas');
+    .filter(x=>x.textContent==='Algoritmos').length,1,'Disciplina aparece uma vez no bloco mesclado');
   assert.equal(doc.querySelectorAll('.print-grid').length,2);
   assert.equal(doc.querySelectorAll('.print-interval').length,2);
   assert.equal(doc.querySelectorAll('.print-slot-row').length,12);
@@ -147,7 +147,7 @@ test('0.9.1: impressão possui página branca e cartões em horários separados'
  const a=await app();try {
   const {w,$}=a;
   const documentPrint=$('#print-document');
-  assert.equal(documentPrint.querySelectorAll('.print-grid td[rowspan]').length,0);
+  assert(documentPrint.querySelectorAll('.print-grid td[rowspan]').length>0);
   assert(documentPrint.querySelectorAll('.print-slot-row').length>=6);
   const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'../web/style.css'),'utf8');
   assert.match(css,/:root,html,body,main,#content,#tables,#print-document,.print-sheet\s*\{\s*background:#fff!important/);

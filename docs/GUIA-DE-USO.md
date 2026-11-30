@@ -98,3 +98,7 @@ O aplicativo instalado no Windows pode consultar novas versões. O download e a 
 **Os dados não apareceram após uma migração:** não sobrescreva novos dados sem verificar. Use o backup JSON exportado anteriormente ou procure a pasta de dados pelo aplicativo.
 
 **Problemas com a aparência ou PDF:** informe a versão, a resolução/escala do Windows e os passos para reproduzir. Envie capturas sem dados pessoais. Veja [Como contribuir e relatar problemas](../CONTRIBUTING.md).
+
+### Salvar Word (.docx)
+
+No quadro, selecione Por turma, Por professor ou Por formando e clique em **Salvar Word** para escolher o local do documento editável. **Salvar PDF** usa o mesmo modelo de exportação. Sábado é uma coluna de apresentação; a geração continua de segunda a sexta. Blocos consecutivos idênticos são mesclados sem atravessar o intervalo. Edições no Word não são importadas automaticamente.

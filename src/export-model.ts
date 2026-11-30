@@ -1,0 +1,82 @@
+import * as Core from './core';
+import type {DB,Plan,Lesson} from './core';
+export type View = 'cohort'|'teacher'|'graduate';
+export type Group = {id:string;title:string;lessons:Lesson[];afternoon:boolean;offerIds:string[];note:string};
+export const days = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+export const isView=(v:unknown):v is View=>v==='cohort'||v==='teacher'||v==='graduate';
+export const viewName=(v:View)=>({cohort:'Por-Turma',teacher:'Por-Professor',graduate:'Por-Formando'}[v]);
+export const fileName=(period:string,v:View,ext:'pdf'|'docx')=>'CelGrade-LM-'+period+'-'+viewName(v)+'.'+ext;
+export const palette={green:'135F49',gold:'B18B45',header:'F0F3F1',line:'D4D9D6',ink:'24352D',white:'FFFFFF',secondary:'4B5550',warning:'984B39'};
+export function groupsFor(d:DB,p:Plan,mode:View):Group[]{
+ const groups:Group[]=[];const isA=(l:Lesson)=>Core.isAfternoon(d.offers.find(o=>o.id===l.offer));
+ const add=(id:string,title:string,lessons:Lesson[],afternoon:boolean,offerIds:string[],note='')=>groups.push({id,title,lessons,afternoon,offerIds,note});
+ const offers=d.offers.filter(o=>o.period===p.period);
+ if(mode==='cohort'){
+  for(const c of d.cohorts){
+   const os=offers.filter(o=>o.cohort===c.id&&!Core.isAfternoon(o));if(!os.length)continue;
+   const ids=os.map(o=>o.id);add(c.id,c.name+' · '+c.stage+'º semestre',p.lessons.filter(l=>ids.includes(l.offer)),false,ids);
+  }
+  const ids=offers.filter(o=>Core.isAfternoon(o)).map(o=>o.id);if(ids.length)add('__afternoon__','Grade Vespertina',p.lessons.filter(l=>ids.includes(l.offer)),true,ids);
+ }
+ if(mode==='teacher')for(const t of d.teachers)for(const afternoon of [false,true]){
+  const ids=offers.filter(o=>o.teacher===t.id&&Core.isAfternoon(o)===afternoon).map(o=>o.id);
+  const ls=p.lessons.filter(l=>ids.includes(l.offer));
+  if(ls.length)add(t.id,t.name+(afternoon?' · Vespertino':''),ls,afternoon,ids);
+ }
+ if(mode==='graduate')for(const g of Core.graduateReport(d,p)){
+  const ls=p.lessons.filter(l=>g.lessonIds.includes(l.id));
+  const morning=ls.filter(l=>!isA(l)),afternoon=ls.filter(isA);
+  const title=g.name+(g.ok?'':' · atendimento parcial');
+  const note=(!g.ok?g.reasons.join('; '):'')+(g.limited?' Revisão necessária.':'');
+  if(morning.length||!afternoon.length)add(g.id,title,morning,false,[...new Set(morning.map(l=>l.offer))],note);
+  if(afternoon.length)add(g.id,title+' · Vespertino',afternoon,true,[...new Set(afternoon.map(l=>l.offer))],note);
+ }
+ return groups;
+}
+export type Entry={id:string;subject:string;room:string;teacher:string;cohort:string;practice:boolean;session?:1|2};
+export type Cell={span:number;entries:Entry[];continuation:boolean};
+export type Row={time:string;interval:boolean;cells:Cell[]};
+export type Sheet={title:string;note:string;rows:Row[];legend:{code:string;subject:string;teacher:string}[]};
+export type Model={period:string;alternative:string;mode:View;draft:boolean;sheets:Sheet[]};
+export function buildModel(d:DB,p:Plan,mode:View):Model{
+ const lookup=(l:Lesson):Entry=>{
+  const o=d.offers.find(o=>o.id===l.offer),s=d.subjects.find(s=>s.id===o?.subject),t=d.teachers.find(t=>t.id===o?.teacher),r=d.rooms.find(r=>r.id===l.room);
+  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):'Sala não cadastrada',teacher:t?.name||'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
+ };
+ const sheets=groupsFor(d,p,mode).map(g=>{
+  const times=Core.shiftTimes(g.afternoon),breakSlot=g.afternoon?4:2;
+  const matrix=times.map((_,slot)=>days.map((_,day)=>g.lessons.filter(l=>l.day===day&&slot>=l.slot&&slot<l.slot+l.length).map(lookup).sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR')||a.id.localeCompare(b.id))));
+  const key=(slot:number,day:number)=>matrix[slot][day].map(e=>e.id).join('|');
+  const rows:Row[]=[];
+  for(let slot=0;slot<times.length;slot++){
+   if(slot===breakSlot)rows.push({time:g.afternoon?'16:30–16:40':'09:10–09:20',interval:true,cells:[]});
+   rows.push({time:times[slot],interval:false,cells:days.map((_,day)=>{
+    const entries=matrix[slot][day],k=key(slot,day);
+    if(!entries.length)return {span:1,entries,continuation:false};
+    if(slot>0&&slot!==breakSlot&&key(slot-1,day)===k)return {span:0,entries:[],continuation:true};
+    let span=1;while(slot+span<times.length&&slot+span!==breakSlot&&key(slot+span,day)===k)span++;
+    return {span,entries,continuation:false};
+   })});
+  }
+  const legend=new Map<string,Sheet['legend'][number]>();
+  for(const id of g.offerIds){
+   const o=d.offers.find(o=>o.id===id);if(!o)continue;
+   const s=d.subjects.find(s=>s.id===o.subject),t=d.teachers.find(t=>t.id===o.teacher);
+   legend.set(o.subject+'|'+o.teacher,{code:s?.code||'—',subject:s?.name||'Disciplina não cadastrada',teacher:t?.name||'Professor não cadastrado'});
+  }
+  return {title:g.title,note:g.note,rows,legend:[...legend.values()].sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR')||a.teacher.localeCompare(b.teacher,'pt-BR'))};
+ });
+ return {period:p.period,alternative:p.name,mode,draft:!!(Core.hardIssues(d,p.lessons).length||Core.completeness(d,p).length),sheets};
+}
+export const entryTitle=(e:Entry)=>e.subject+(e.practice?' · Prática'+(e.session?' P'+e.session:''):'');
+export const entryDetail=(e:Entry,mode:View)=>e.room+(mode==='cohort'||!e.cohort?'':' · '+e.cohort);
+const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+export function html(m:Model):string{
+ const header='<div class="print-document-header"><div class="print-band">Quadro de horários · Ciência da Computação · Período letivo '+esc(m.period)+'</div><p class="print-alternative">'+esc(m.alternative)+'</p></div>';
+ const sections=m.sheets.map(s=>'<section class="print-sheet institutional-sheet">'+header+'<div class="print-group-heading"><h2>'+esc(s.title)+'</h2></div>'+
+ (m.draft?'<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>':'')+(s.note?'<p class="print-group-alert">'+esc(s.note)+'</p>':'')+
+ '<table class="print-grid"><colgroup><col class="print-time-col">'+days.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+
+ s.rows.map(r=>r.interval?'<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>':'<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(c=>'<td'+(c.span>1?' rowspan="'+c.span+'"':'')+'>'+c.entries.map(e=>'<div class="print-lesson"><strong>'+esc(entryTitle(e))+'</strong><span>'+esc(entryDetail(e,m.mode))+'</span></div>').join('')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
+ '<table class="print-legend"><colgroup><col style="width:17%"><col style="width:53%"><col></colgroup><thead><tr><th>Código</th><th>Disciplina</th><th>Professor(a)</th></tr></thead><tbody>'+s.legend.map(e=>'<tr><td>'+esc(e.code)+'</td><td>'+esc(e.subject)+'</td><td>'+esc(e.teacher)+'</td></tr>').join('')+'</tbody></table></section>').join('');
+ return '<div id="print-document" class="institutional-export" aria-hidden="true">'+(sections||header+'<p>Nenhuma aula disponível nesta visualização.</p>')+'</div>';
+}
