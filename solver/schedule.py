@@ -34,7 +34,8 @@ def build(data, paired):
         start = lesson["day"] * 6 + lesson["slot"]
         for s in range(start, start + lesson["length"]):
             resources["teacher", shift, o["teacher"], s].append(v)
-            resources["room", shift, lesson["room"], s].append(v)
+            if lesson["room"]:
+                resources["room", shift, lesson["room"], s].append(v)
             occupancy[o["id"], kind, session, shift * 30 + s].append(v)
             if o.get("cohort"):
                 groups[shift, o["cohort"], s].append((v, session, o["subject"]))
@@ -46,9 +47,9 @@ def build(data, paired):
         teacher = teachers[o["teacher"]]
         available = teacher.get("afternoonAvailable", [1] * 30) if shift else teacher["available"]
         practice = o.get("practiceLoad", 0)
-        tasks = [("normal", None, o["load"] - practice, o.get("room") if shift else None)]
+        tasks = [("normal", None, o["load"] - practice, o.get("room", ""))]
         sessions = (1, 2) if o.get("splitPractice") else (None,)
-        tasks.extend(("practice", s, practice // len(sessions), o.get("practiceRoom")) for s in sessions)
+        tasks.extend(("practice", s, practice // len(sessions), o.get("practiceRoom", "")) for s in sessions)
         for kind, session, load, required in tasks:
             remaining = load - sum(
                 l["length"] for l in fixed
@@ -67,8 +68,9 @@ def build(data, paired):
                     slots = range(start, start + length)
                     if not all(available[s] for s in slots):
                         continue
-                    for rid in ([required] if required else rooms):
-                        if not shift and not all(rooms[rid]["available"][s] for s in slots):
+                    eligible_rooms = [""] if required is None else [required] if required else rooms
+                    for rid in eligible_rooms:
+                        if rid and not shift and not all(rooms[rid]["available"][s] for s in slots):
                             continue
                         key = (oid, kind, session, length, start, rid)
                         v = model.new_bool_var("")

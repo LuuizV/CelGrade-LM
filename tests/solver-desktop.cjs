@@ -33,7 +33,9 @@ async function run() {
         const second = db.offers[1];
         second.practiceLoad = 2;
         second.splitPractice = true;
-        second.practiceRoom = db.rooms[1].id;
+        second.practiceRoom = null;
+        first.room = null;
+        second.room = db.rooms[1].id;
         const base = Core.generate(db, period, undefined, 42);
         const locked = base.lessons.find(l => l.kind === 'practice');
         locked.locked = true;
@@ -71,7 +73,7 @@ async function run() {
                 document.querySelector('[data-page=schedule]').click();
                 return {hidden, visible};
             })()`);
-            assert.deepEqual(controls, {hidden: true, visible: 5});
+            assert.deepEqual(controls, {hidden: true, visible: 6});
         }
         const started = Date.now();
         const initial = await js("document.querySelector('#generate').click(); const modal = document.querySelector('.generation-modal'); ({ open: modal?.open, steps: modal?.querySelectorAll('li').length, width: modal?.getBoundingClientRect().width });");
@@ -87,6 +89,10 @@ async function run() {
         assert.deepEqual(result.plans.slice(0, db.plans.length), db.plans);
         const generated = result.plans.slice(db.plans.length);
         generated.forEach(plan => validateCandidate(result, plan, fixed));
+        if (!file) {
+            assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[0].id && Core.lessonKind(l) === 'normal').every(l => l.room === '')));
+            assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[1].id && Core.lessonKind(l) === 'practice').every(l => l.room === '')));
+        }
         const scores = generated.map(plan => Core.quality(result, plan));
         console.log(JSON.stringify({
             firstMs, maximum, validated: generated.length,

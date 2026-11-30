@@ -38,3 +38,26 @@ test('exports include both professors and expose the same offer in each teacher 
   assert(model.sheets.some(s=>s.title.includes('Clara Apoio')));
   assert(model.sheets.some(s=>s.legend.some(entry=>entry.teacher.includes('Ana Oliveira / Clara Apoio'))));
 });
+
+
+test('locais indefinidos não ocupam uma sala e podem ser definidos em nova geração', () => {
+    const d=C.demo();
+    d.offers[0].room=null;
+    d.offers[0].practiceLoad=2;
+    d.offers[0].practiceRoom=null;
+    d.offers[1].room='r1';
+    const p=C.generate(d,d.periods[0],undefined,5);
+    assert.deepEqual(C.hardIssues(d,p.lessons),[]);
+    assert.deepEqual(C.completeness(d,p),[]);
+    assert(p.lessons.filter(l=>l.offer==='o1').every(l=>l.room===''));
+    assert(p.lessons.filter(l=>l.offer==='o2').every(l=>l.room==='r1'));
+    const model=E.buildModel(d,p,'cohort');
+    assert(E.html(model).includes('Sem sala definida'));
+    assert(E.html(model).includes('Sem laboratório definido'));
+    const word=unpack(W.createDocx(model))['word/document.xml'];
+    assert(word.includes('Sem laboratório definido'));
+    d.offers[0].room='r2';
+    d.offers[0].practiceRoom='r1';
+    const regenerated=C.generate(d,d.periods[0],undefined,5);
+    assert(regenerated.lessons.filter(l=>l.offer==='o1').every(l=>l.room===(C.lessonKind(l)==='practice'?'r1':'r2')));
+});

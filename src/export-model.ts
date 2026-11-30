@@ -41,7 +41,7 @@ export type Model={period:string;alternative:string;mode:View;draft:boolean;shee
 export function buildModel(d:DB,p:Plan,mode:View):Model{
  const lookup=(l:Lesson):Entry=>{
   const o=d.offers.find(o=>o.id===l.offer),s=d.subjects.find(s=>s.id===o?.subject),r=d.rooms.find(r=>r.id===l.room);
-  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):'Sala não cadastrada',teacher:o ? Core.offerTeacherLabel(d,o) : 'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
+  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):l.room?'Sala não cadastrada':Core.lessonKind(l)==='practice'?'Sem laboratório definido':'Sem sala definida',teacher:o ? Core.offerTeacherLabel(d,o) : 'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
  };
  const sheets=groupsFor(d,p,mode).map(g=>{
   const times=Core.shiftTimes(g.afternoon),breakSlot=g.afternoon?4:2;

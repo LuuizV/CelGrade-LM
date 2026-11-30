@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads,
+import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation,
     roomLabel, teacherAfternoonAvailable, uid, validate } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -22,8 +22,8 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
     }
     for (const lesson of plan.lessons) {
         const offer = db.offers.find(o => o.id === lesson.offer)!;
-        const required = lessonKind(lesson) === 'practice' ? offer.practiceRoom : isAfternoon(offer) ? offer.room : undefined;
-        if (required && lesson.room !== required)
+        const required = offerLocation(offer,lessonKind(lesson));
+        if (required === null ? lesson.room !== '' : !lesson.locked && !lesson.room || !!required && lesson.room !== required)
             throw Error('A grade não respeita uma sala obrigatória.');
         if (lessonKind(lesson) === 'practice' && Boolean(lesson.practiceSession) !== Boolean(offer.splitPractice))
             throw Error('A grade não identifica corretamente as sessões práticas.');
@@ -43,7 +43,6 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
         validate(db);
         const offers = db.offers.filter(o => o.period === period);
         if (!offers.length) throw Error('Cadastre ofertas para este período.');
-        if (!db.rooms.length) throw Error('Cadastre salas.');
         const fixed = db.plans.find(p => p.id === baseId && p.period === period)?.lessons.filter(l => l.locked) ?? [];
         const issues = hardIssues(db, fixed);
         if (issues.length) throw Error('Aulas fixadas inválidas. ' + issues.join(' '));
@@ -51,8 +50,8 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
             const locks = fixed.filter(l => l.offer === offer.id);
             const loads = offerLoads(offer);
             for (const l of locks) {
-                const required = lessonKind(l) === 'practice' ? offer.practiceRoom : isAfternoon(offer) ? offer.room : undefined;
-                if ((required && l.room !== required) || (lessonKind(l) === 'practice' && Boolean(l.practiceSession) !== Boolean(offer.splitPractice)))
+                const required = offerLocation(offer,lessonKind(l));
+                if ((required === null ? l.room !== '' : required && l.room !== required) || (lessonKind(l) === 'practice' && Boolean(l.practiceSession) !== Boolean(offer.splitPractice)))
                     throw Error('Revise a sala ou a sessão das aulas fixadas antes de gerar.');
             }
             const total = (kind: 'normal' | 'practice', session?: number) => locks

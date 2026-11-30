@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.1.0 — Locais indefinidos e busca nos cadastros
+
+### Adicionado
+- Geração de ofertas sem sala ou laboratório definido e aviso no quadro.
+- Busca nas abas Salas, Disciplinas e Turmas / etapas.
+
 ## 1.0.2 — Desbloqueio após gerar grades
 
 ### Corrigido

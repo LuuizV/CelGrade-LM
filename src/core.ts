@@ -62,11 +62,11 @@ export type Offer = {
   /** Ausente em ofertas antigas: toda a carga é normal. */
   practiceLoad?: number;
   splitPractice?: boolean;
-  practiceRoom?: string;
+  practiceRoom?: string | null;
   /** Quando true, a oferta pertence à grade vespertina (13:00–18:20). Ausente ou false = matutina. */
   afternoon?: boolean;
   /** Sala selecionada para a oferta vespertina. */
-  room?: string;
+  room?: string | null;
 };
 export type Graduate = {
   id: string;
@@ -97,6 +97,9 @@ export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
   return { normal: o.load - practice, practice };
 }
+export function offerLocation(o: Offer, kind: 'normal' | 'practice'): string | null | undefined {
+  return kind === 'practice' ? o.practiceRoom : o.room;
+}
 export function lessonKind(l: Lesson): 'normal' | 'practice' {
   return l.kind === 'practice' ? 'practice' : 'normal';
 }
@@ -105,7 +108,7 @@ export function isSplitPractice(o: Offer, l: Lesson): boolean {
 }
 export function canShareCohort(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean {
   return a.cohort === b.cohort && a.subject !== b.subject &&
-    a.teacher !== b.teacher && la.room !== lb.room &&
+    a.teacher !== b.teacher && (!la.room || !lb.room || la.room !== lb.room) &&
     isSplitPractice(a, la) && isSplitPractice(b, lb);
 }
 export type Plan = {
@@ -297,7 +300,7 @@ export function validate(d: DB) {
       validationError(local,'Divisão de turma','A carga prática dividida deve ser positiva e par.', 'Informe cargas iguais para as duas metades.');
     if (afternoon && (practical || o.splitPractice || o.practiceRoom))
       validationError(local,'Turno','Aulas práticas são configuradas apenas pela manhã.', 'Desmarque as opções práticas.');
-    if (o.practiceRoom !== undefined && (typeof o.practiceRoom !== 'string' || (o.practiceRoom && !has('rooms',o.practiceRoom))))
+    if (o.practiceRoom != null && (typeof o.practiceRoom !== 'string' || (o.practiceRoom && !has('rooms',o.practiceRoom))))
       validationError(local,'Laboratório','O laboratório não está cadastrado.', 'Selecione uma sala cadastrada.');
   }
   for (const c of d.cohorts) for (const p of d.periods) {
@@ -346,7 +349,7 @@ export function validate(d: DB) {
       ids.add(l.id);
       if (!offer || offer.period !== p.period)
         validationError(row,'Oferta','A disciplina não tem uma oferta válida neste período.', 'Verifique a oferta e o período da grade.');
-      if (!has('rooms',l.room))
+      if (l.room !== '' && !has('rooms',l.room))
         validationError(row,'Sala','A sala selecionada não está cadastrada.', 'Selecione uma sala cadastrada para a aula.');
       if (!Number.isInteger(l.day) || l.day < 0 || l.day >= 5)
         validationError(row,'Dia','O dia da aula está incorreto.', 'Selecione um dia entre segunda e sexta.');
@@ -373,8 +376,8 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
       continue;
     }
     const r = d.rooms.find(x => x.id === a.room), t = d.teachers.find(x => x.id === o.teacher);
-    if (!r || !t) {
-      issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': ' + (!r ? 'a sala não está cadastrada.' : 'o professor não está cadastrado.'));
+    if ((!r && a.room !== '') || !t) {
+      issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': ' + (!t ? 'o professor não está cadastrado.' : 'a sala não está cadastrada.'));
       continue;
     }
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
@@ -385,7 +388,7 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     const teacherAvail = afternoon ? teacherAfternoonAvailable(t) : t.available;
     for (let k = 0; k < a.length && (!focus || focus.has(a.id)); k++) {
       // Salas são sempre consideradas disponíveis no turno vespertino.
-      if (!afternoon && !r.available[a.day * 6 + a.slot + k])
+      if (!afternoon && r && !r.available[a.day * 6 + a.slot + k])
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': a sala ' + roomLabel(r) + ' não está marcada como disponível no cadastro.');
       if (!teacherAvail[a.day * 6 + a.slot + k])
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': ' + t.name + ' não está marcado como disponível no cadastro.');
@@ -394,7 +397,7 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
       const b = lessons[j], ob = d.offers.find(x => x.id === b.offer);
       if (!ob || isAfternoon(o) !== isAfternoon(ob) || !overlap(a, b) || (focus && !focus.has(a.id) && !focus.has(b.id)))
         continue;
-      if (a.room === b.room)
+      if (r && a.room === b.room)
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': a sala ' + roomLabel(r) + ' já está ocupada por ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
       if (o.teacher === ob.teacher)
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': o professor ' + t.name + ' já está dando aula de ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
@@ -566,7 +569,7 @@ export function quality(d: DB, p: Plan) {
   let roomChanges = 0, gaps = 0;
   for (const c of d.cohorts) {
     const ls = p.lessons.filter(l => d.offers.find(o => o.id === l.offer)?.cohort === c.id);
-    roomChanges += ls.filter(l => c.room && l.room !== c.room).reduce((n, l) => n + l.length, 0);
+    roomChanges += ls.filter(l => c.room && l.room && l.room !== c.room).reduce((n, l) => n + l.length, 0);
     for (const afternoon of [false, true]) {
       const shiftLs = ls.filter(l => isAfternoon(d.offers.find(o => o.id === l.offer)) === afternoon);
       for (let day = 0; day < 5; day++) {
@@ -580,7 +583,7 @@ export function quality(d: DB, p: Plan) {
 }
 export function move(d: DB, p: Plan, id: string, day: number, slot: number, room: string) {
   const next = structuredClone(p);
-  if (!Number.isInteger(day) || day < 0 || day > 4 || !Number.isInteger(slot) || slot < 0 || slot > 5 || !d.rooms.some(r => r.id === room))
+  if (!Number.isInteger(day) || day < 0 || day > 4 || !Number.isInteger(slot) || slot < 0 || slot > 5 || (room !== '' && !d.rooms.some(r => r.id === room)))
     return { plan: next, red: ['Destino inválido'], yellow: [] };
   const source = next.lessons.find(l => l.id === id);
   if (!source)
@@ -594,7 +597,7 @@ export function move(d: DB, p: Plan, id: string, day: number, slot: number, room
     const otherOffer = d.offers.find(o => o.id === l.offer);
     if (!otherOffer || isAfternoon(otherOffer) !== sourceAfternoon) return false;
     if (l.day !== day || slot < l.slot || slot >= l.slot + l.length) return false;
-    if (sourceAfternoon) return l.room === room;
+    if (sourceAfternoon) return !!room && l.room === room;
     return otherOffer.cohort === offer.cohort && !canShareCohort(offer,{...source,room},otherOffer,l);
   });
   // Movimentos práticos não deslocam implicitamente outro cartão: validar o bloco escolhido.
@@ -624,7 +627,7 @@ export function changeRoom(d: DB, p: Plan, id: string, room: string) {
   const next = structuredClone(p), lesson = next.lessons.find(l => l.id === id);
   const blocked = (reason: string) => ({ plan: next, red: [reason], yellow: [] as string[] });
   if (!lesson) return blocked('Aula não encontrada.');
-  if (!d.rooms.some(r => r.id === room)) return blocked('Sala não encontrada.');
+  if (room !== '' && !d.rooms.some(r => r.id === room)) return blocked('Sala não encontrada.');
   if (lesson.locked) return blocked('Destrave a aula antes de alterar a sala.');
   lesson.room = room;
   return { plan: next, red: hardIssues(d, next.lessons, new Set([id])), yellow: [] as string[] };
@@ -637,8 +640,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   const offers = d.offers.filter(o => o.period === period);
   if (!offers.length)
     throw Error('Cadastre ofertas para este período.');
-  if (!d.rooms.length)
-    throw Error('Cadastre salas.');
+  const withoutRoom = d.rooms.length;
   const mask30 = (arr: number[]) => arr.reduce((m, v, i) => m | (v << i), 0);
   const ALL_30 = 0x3fffffff;
   const ti = new Map(d.teachers.map((r, i) => [r.id, i])), ci = new Map(d.cohorts.map((r, i) => [r.id, i])), ri = new Map(d.rooms.map((r, i) => [r.id, i]));
@@ -665,7 +667,10 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       if (load > free)
         throw Error(teacher.name + ' precisa de ' + load + ' aulas' + shiftSuffix + ', mas tem apenas ' + free + ' horários disponíveis.');
     }
-    const demand = shiftOffers.reduce((n, o) => n + o.load, 0), capacity = roomFree[shift].reduce((n, m) => n + bitCount(m), 0);
+    const demand = shiftOffers.reduce((n, o) => {
+      const {normal,practice} = offerLoads(o);
+      return n + (o.room === null ? 0 : normal) + (o.practiceRoom === null ? 0 : practice);
+    }, 0), capacity = roomFree[shift].reduce((n, m) => n + bitCount(m), 0);
     if (demand > capacity)
       throw Error('As salas oferecem ' + capacity + ' horários' + shiftSuffix + '; a carga exige ' + demand + '.');
   }
@@ -699,7 +704,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const sh = isAfternoon(o) ? 1 : 0;
       const m = lessonBitMask(l);
       tb[sh][ti.get(o.teacher)!] |= m;
-      rb[sh][ri.get(l.room)!] |= m;
+      if (l.room) rb[sh][ri.get(l.room)!] |= m;
       const cIdx = o.cohort ? ci.get(o.cohort) : undefined;
       if (cIdx !== undefined) {
         if (isSplitPractice(o,l)) for (let k=0;k<l.length;k++) splitCounts[cIdx][l.day*6+l.slot+k]++;
@@ -738,7 +743,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       if (remaining < 0)
         throw Error('Aulas fixas excedem a carga de ' + d.subjects.find(s => s.id === o.subject)?.name);
       const shift: 0 | 1 = isAfternoon(o) ? 1 : 0;
-      const requestedRoom = kind === 'practice' ? o.practiceRoom : (shift === 1 ? o.room : undefined);
+      const requestedRoom = offerLocation(o,kind);
       const fixedRoom = requestedRoom ? (ri.get(requestedRoom) ?? -1) : -1;
       const c = o.cohort ? (ci.get(o.cohort) ?? -1) : -1;
       const preferred = fixedRoom >= 0 ? fixedRoom : (c >= 0 ? (ri.get(d.cohorts[c].room) ?? -1) : -1);
@@ -752,7 +757,9 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
             const start = day * 6 + sl, mask = ((1 << length) - 1) << start;
             if ((teacherFree[shift][t] & mask) !== mask)
               continue;
-            if (fixedRoom >= 0) {
+            if (requestedRoom === null) {
+              choices.push({ start, room: withoutRoom, mask, tie: random() });
+            } else if (fixedRoom >= 0) {
               if ((roomFree[shift][fixedRoom] & mask) === mask)
                 choices.push({ start, room: fixedRoom, mask, tie: random() });
             } else {
@@ -817,10 +824,10 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.c][ch.start+k]++;
           else cb[task.shift][task.c] |= ch.mask;
         }
-        rb[task.shift][ch.room] |= ch.mask;
+        if (ch.room !== withoutRoom) rb[task.shift][ch.room] |= ch.mask;
         for (let k = 0; k < task.length; k++)
           sc[task.s][offset + ch.start + k]++;
-        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room].id, locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const, ...(task.session?{practiceSession:task.session}:{})} : {}) });
+        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room]?.id ?? '', locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const, ...(task.session?{practiceSession:task.session}:{})} : {}) });
         if (search(left - 1))
           return true;
         lessons.pop();
@@ -829,7 +836,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.c][ch.start+k]--;
           else cb[task.shift][task.c] &= ~ch.mask;
         }
-        rb[task.shift][ch.room] &= ~ch.mask;
+        if (ch.room !== withoutRoom) rb[task.shift][ch.room] &= ~ch.mask;
         for (let k = 0; k < task.length; k++)
           sc[task.s][offset + ch.start + k]--;
         if (expired)

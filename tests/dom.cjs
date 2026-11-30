@@ -401,3 +401,34 @@ test('a second professor is visible in the offer and schedule, with only the pri
   assert.equal(store.read().offers[0].secondTeacher,undefined);
  }finally{await a.close();}
 });
+
+test('busca por nome, módulo, código e semestre nas abas de cadastro', async () => {
+    const a = await app(d => {
+        d.rooms[0].module = 'Módulo Verde';
+        d.subjects[1].code = 'DCET 0741';
+    });
+    try {
+        const {w,$}=a;
+        for (const [page, term, id] of [['rooms','modulo verde','r1'],['subjects','0741 calculo','s2'],['cohorts','5º semestre','c2']]) {
+            $('[data-page='+page+']').click();
+            const search=$('#record-search');
+            search.value=term;
+            search.dispatchEvent(new w.Event('input'));
+            assert.equal($('#record-count').textContent,'1 registro(s)');
+            assert.equal($('[data-record-row]:not([hidden]) [data-edit]').dataset.edit,id);
+            $('#record-search-clear').click();
+            assert.equal(search.value,'');
+        }
+    } finally { await a.close(); }
+});
+
+test('aviso de locais indefinidos conta cada oferta uma vez e lista sala e laboratório', async () => {
+    const a=await app(d => {
+        Object.assign(d.offers[0],{room:null,practiceRoom:null,practiceLoad:1});
+        d.offers[1].room=null;
+    });
+    try {
+        assert.match(a.$('#pending-locations summary').textContent,/\(2\)/);
+        assert.match(a.$('#pending-locations li').textContent,/sala e laboratório/);
+    } finally { await a.close(); }
+});

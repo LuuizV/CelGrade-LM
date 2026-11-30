@@ -636,3 +636,8 @@ body:has(#tip:not([hidden])) main{padding-bottom:110px}
 .generation-detail p { margin: 0 0 6px; }
 body:has(.generation-progress) #cancel-generation { display: none; }
 .offer-choice > select[hidden] { display: none; }
+
+.status-locations > summary { color: #79551e; background: #fff4d8; }
+.status-locations ul { padding-left: 18px; margin: 6px 0; }
+.status-locations li + li { margin-top: 6px; }
+.record-search-bar [hidden], [data-record-row][hidden] { display: none; }
