@@ -1,7 +1,7 @@
 {
   "name": "celgrade-lm",
   "productName": "CelGrade LM",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "main": "dist/main.js",
   "scripts": {

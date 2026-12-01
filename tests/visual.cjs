@@ -22,12 +22,12 @@ async function run(){
  ipcMain.handle('read',()=>store.read());ipcMain.handle('save',(_e,n,reason)=>store.save(n,reason));ipcMain.handle('release-seen',()=>version);ipcMain.handle('release-ack',()=>{});ipcMain.handle('update-state',()=>({text:'Atual',ready:false,available:false}));
  ipcMain.handle('pdf',async()=>{const pdf=await win.webContents.printToPDF({landscape:true,printBackground:true,pageSize:'A4',preferCSSPageSize:true});fs.writeFileSync(path.join(out,'grade.pdf'),pdf);return true;});
  ipcMain.handle('word',(_e,id,view,revision)=>{const data=store.read();assert.equal(data.revision,revision);const plan=data.plans.find(p=>p.id===id);fs.writeFileSync(path.join(out,'grade.docx'),W.createDocx(E.buildModel(data,plan,view)));return true;});
- win=new BrowserWindow({width:1440,height:920,useContentSize:true,show:false,icon:path.join(root,'build/icon.ico'),backgroundColor:'#F6F7F5',webPreferences:{preload:path.join(root,'dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+ win=new BrowserWindow({width:1440,height:920,useContentSize:true,show:false,icon:path.join(root,'build/icon.ico'),backgroundColor:'#F6F7F5',webPreferences:{offscreen:true,preload:path.join(root,'dist/preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
  const failures=[];win.webContents.on('render-process-gone',(_e,info)=>failures.push(info.reason));win.webContents.on('preload-error',(_e,_p,error)=>failures.push(String(error)));
  await win.loadFile(path.join(root,'web/index.html'));
  const js=code=>win.webContents.executeJavaScript(code);
  const wait=async code=>{for(let i=0;i<80;i++){if(await js(code))return;await delay(100);}throw Error('Interface não ficou pronta: '+code);};
- const shot=async(name)=>{await delay(150);const im=await win.webContents.capturePage();assert(!im.isEmpty());fs.writeFileSync(path.join(out,name+'.png'),im.toPNG());preview(name,im);};
+ const shot=async(name)=>{await js("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))).then(()=>true)");win.webContents.invalidate();await delay(180);const im=await win.webContents.capturePage();assert(!im.isEmpty());fs.writeFileSync(path.join(out,name+'.png'),im.toPNG());preview(name,im);};
  await wait("!!document.querySelector('.grid .lesson')");
  const metrics=await js(`(()=>{const cell=document.querySelector('td[data-cohort="c1"][data-day="2"][data-slot="2"]'),cards=Array.from(cell.querySelectorAll('.lesson'));cell.scrollIntoView({block:'center',inline:'center'});const rects=cards.map(x=>x.getBoundingClientRect());return {count:cards.length,visible:rects.every(r=>r.width>0&&r.height>0),separate:rects[0].bottom<=rects[1].top+1,contents:cards.map(x=>x.textContent),textFits:cards.every(c=>Array.from(c.querySelectorAll('b,small')).every(t=>t.scrollWidth<=t.clientWidth+2))};})()`);
  assert.equal(metrics.count,2);assert(metrics.visible&&metrics.separate&&metrics.textFits);assert(metrics.contents.some(x=>x.includes('APII')));assert(metrics.contents.some(x=>x.includes('Estatística')));
@@ -71,6 +71,22 @@ async function run(){
  await wait("!document.querySelector('[data-delete=o1]')");
  assert.equal(store.read().plans.length,0);
  assert.equal(store.read().offers.length,1);
+ const example=C.demo();
+ example.teachers[0].available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
+ example.offers[0].room=null;
+ example.revision=store.read().revision;
+ store.save(example);
+ await win.loadFile(path.join(root,'web/index.html'));
+ await wait("!!document.querySelector('.semester-summary')");
+ await js("document.querySelector('.semester-summary').open=true;true");
+ await shot('semestre');
+ await js("document.querySelector('[data-page=teachers]').click();document.querySelector('#pending-teachers').click();true");
+ assert.equal(await js("document.querySelectorAll('.record-card:not([hidden])').length"),1);
+ await shot('professores');
+ await js("document.querySelector('[data-review-teacher]').click();true");
+ assert.equal(await js("document.querySelectorAll('.isolated-period').length"),2);
+ await js(`document.querySelector('input[name=available][value="7"]').click(); document.querySelector('#form').requestSubmit(); true`);
+ await wait("!document.querySelector('.semester-count')");
  assert.deepEqual(failures,[]);
  console.log('PASS: Electron, cartões práticos sem sobreposição, formulário, ícone multirresolução e PDF real.');
 }

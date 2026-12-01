@@ -99,6 +99,45 @@ export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
   return { normal: o.load - practice, practice };
 }
+/** Condições necessárias da agenda do docente, antes de combinar salas, turmas e cadeados. */
+export function semesterTeacherIssues(db: DB, period: string) {
+  const issues: {teacher: string; afternoon: boolean; offers: string[]; reasons: string[]}[] = [];
+  const offers = db.offers.filter(o => o.period === period);
+  for (const teacher of db.teachers) for (const afternoon of [false,true]) {
+    let doubles=0, singles=0;
+    const linked = new Set<string>(), reasons: string[]=[];
+    for (const o of offers.filter(o=>o.teacher===teacher.id)) {
+      const loads=offerLoads(o);
+      for (const kind of ['normal','practice'] as const) {
+        if (!loads[kind] || partIsAfternoon(o,kind)!==afternoon) continue;
+        linked.add(o.id);
+        const sessions = kind==='practice' && o.splitPractice ? 2 : 1;
+        const load=loads[kind]/sessions;
+        if (sessions===1 && load%2) reasons.push((db.subjects.find(s=>s.id===o.subject)?.name || o.subject)+' tem carga ímpar para aulas em duplas.');
+        doubles+=Math.floor(load/2)*sessions;
+        singles+=(load%2)*sessions;
+      }
+    }
+    if (!linked.size) continue;
+    const slots=afternoon ? teacherAfternoonAvailable(teacher) : teacher.available;
+    let complete=0, usable=0;
+    for (let i=0;i<30;i+=2) {
+      if (slots[i] && slots[i+1]) complete++;
+      if (slots[i] || slots[i+1]) usable++;
+    }
+    const available=slots.filter(Boolean).length;
+    const periods=doubles*2+singles;
+    if (doubles>complete) reasons.push('Blocos de 100 minutos exigidos: '+doubles+'. Com '+available+' períodos marcados, há '+complete+' duplas completas. Déficit: '+(doubles-complete)+'.');
+    else if (periods>available) reasons.push('As ofertas exigem '+periods+' períodos de 50 minutos. Disponíveis: '+available+'. Faltam '+(periods-available)+'.');
+    else if (singles) {
+      // As duas sessões avulsas da mesma oferta devem ocupar duplas distintas.
+      const needed=doubles+Math.max(2,singles/2);
+      if (usable<needed) reasons.push('As ofertas precisam de '+needed+' blocos distintos para acomodar P1 e P2. Há '+usable+' com algum período disponível. Déficit: '+(needed-usable)+'.');
+    }
+    if (reasons.length) issues.push({teacher:teacher.id,afternoon,offers:[...linked],reasons});
+  }
+  return issues;
+}
 export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
   const title = (o: Offer) => d.subjects.find(s => s.id === o.subject)?.name ?? o.subject;
   const issues: string[] = [];

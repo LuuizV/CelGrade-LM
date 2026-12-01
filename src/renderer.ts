@@ -276,14 +276,58 @@ function wireOfferChoices() {
     });
 }
 function download(text: string, file: string) { const url = URL.createObjectURL(new Blob([text], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+let teacherIssues: ReturnType<typeof Core.semesterTeacherIssues> = [];
+let onlyPendingTeachers = false;
+let lastDiagnosis: {revision:number; period:string; label:string; reasons:string[]} | undefined;
+function teacherIssueCard(issue: typeof teacherIssues[number]) {
+    const offers = issue.offers.map(id => db.offers.find(o=>o.id===id)!);
+    return '<section class="teacher-shortage"><strong>⚠ '+(issue.afternoon?'Tarde':'Manhã')+' · Impede a geração</strong>'+
+        issue.reasons.map(reason=>'<p>'+esc(reason)+'</p>').join('')+
+        '<button type="button" data-review-teacher="'+esc(issue.teacher)+'" data-shift="'+(issue.afternoon?'afternoonAvailable':'available')+'">Revisar disponibilidade</button>'+
+        '<details><summary>Ver ofertas vinculadas ('+offers.length+')</summary>'+offers.map(offer=>
+            '<button type="button" data-review-offer="'+esc(offer.id)+'">'+esc(name('subjects',offer.subject))+' · '+esc(offer.cohort?name('cohorts',offer.cohort):'Vespertina')+'</button>').join('')+'</details></section>';
+}
+function wireSemesterActions() {
+    $$('[data-review-offer]').forEach(b=>b.onclick=()=>{
+        if (busy) return;
+        page='offers'; render(); edit(b.dataset.reviewOffer!);
+    });
+    $$('[data-review-teacher]').forEach(b=>b.onclick=()=>{
+        if (busy) return;
+        page='teachers'; render(); edit(b.dataset.reviewTeacher!);
+        const boxes=Array.from(document.querySelectorAll<HTMLInputElement>('#editor input[name="'+b.dataset.shift+'"]'));
+        const table=boxes[0]?.closest('table');
+        if (!table) return;
+        const cells=new Map(boxes.map(input=>[Number(input.value),input]));
+        const highlight=()=>boxes.forEach(input=>{
+            const isolated=input.checked && !cells.get(Number(input.value)^1)?.checked;
+            input.closest('td')?.classList.toggle('isolated-period',isolated);
+        });
+        highlight();
+        table.addEventListener('change',highlight);
+        const editor=$('#editor');
+        editor.addEventListener('click',highlight);
+        editor.addEventListener('close',()=>editor.removeEventListener('click',highlight),{once:true});
+        const hint=document.createElement('caption');
+        hint.textContent=(b.dataset.shift==='available'?'Manhã':'Tarde')+' · Os horários destacados estão marcados sem o outro período da dupla.';
+        table.prepend(hint);
+        (boxes.find(input=>input.closest('.isolated-period'))||boxes[0]).focus();
+    });
+}
 function render() {
+    teacherIssues=Core.semesterTeacherIssues(db,period);
+    const affected=new Set(teacherIssues.map(issue=>issue.teacher)).size;
+    if (lastDiagnosis && (lastDiagnosis.revision!==db.revision || lastDiagnosis.period!==period)) {
+        lastDiagnosis=undefined;
+        $('#generation-followup')?.remove();
+    }
     const changedPage=lastRenderedPage!==page;
     clearDrag();
     // Mantém o seletor fora do conteúdo antes que uma aba seja re-renderizada.
     const periodSelect=$<HTMLSelectElement>('#period');
     $('#period-anchor').append(periodSelect);
     $('#title').textContent = labels[page];
-    $('#nav').innerHTML = Object.entries(labels).map(([key, label]) => `<button data-page="${key}" class="${page === key ? 'active' : ''}"><span class="nav-icon" aria-hidden="true">${navIcons[key]}</span>${label}</button>`).join('');
+    $('#nav').innerHTML = Object.entries(labels).map(([key, label]) => `<button data-page="${key}" class="${page === key ? 'active' : ''}"><span class="nav-icon" aria-hidden="true">${navIcons[key]}</span>${label}${key==='teachers' && affected ? ' <span class="semester-count" aria-label="'+affected+' professores com pendências">'+affected+'</span>' : ''}</button>`).join('');
     $$('[data-page]').forEach(b => b.onclick = () => { if (busy)
         return; page = b.dataset.page!; render(); });
     $('#period').innerHTML = db.periods.map(p => `<option ${p === period ? 'selected' : ''}>${p}</option>`).join('');
@@ -304,12 +348,15 @@ function render() {
 }
 let cancelDesktopSearch: (() => void) | undefined;
 const controlsDisabledForSearch = new Set<HTMLElement>();
-function pendingLocations() {
-    const pending = db.offers.filter(o => o.period === period)
+function locationIssues() {
+    return db.offers.filter(o => o.period === period)
         .map(o => ({o, labels: [o.room === null && Core.offerLoads(o).normal > 0 ? 'sala' : '',
             o.practiceRoom === null && Core.offerLoads(o).practice > 0 ? 'laboratório' : ''].filter(Boolean)}))
         .filter(x => x.labels.length)
         .sort((a,b) => alphabetical.compare(name('subjects',a.o.subject),name('subjects',b.o.subject)));
+}
+function pendingLocations() {
+    const pending=locationIssues();
     if (!pending.length) return '';
     return '<details class="status-gaps status-locations" id="pending-locations"><summary class="status-pill">' +
         'Ofertas sem sala definida (' + pending.length + ') <span class="gap-chevron" aria-hidden="true">⌄</span></summary>' +
@@ -318,12 +365,27 @@ function pendingLocations() {
             esc(o.afternoon ? 'Vespertina' : name('cohorts',o.cohort)) +
             ' · Falta ' + esc(labels.join(' e ')) + '</li>').join('') + '</ul></div></details>';
 }
+function semesterSummary(current: Plan | undefined) {
+    const alternativeIssues=current ? [...Core.hardIssues(db,current.lessons),...Core.completeness(db,current)] : [];
+    const count=new Set(teacherIssues.map(i=>i.teacher)).size;
+    const pending=locationIssues();
+    const caption=[count ? count+(count===1?' professor com impedimento':' professores com impedimento') : 'Nenhum impedimento identificado nos cadastros',
+        pending.length ? pending.length+(pending.length===1?' oferta sem local definido':' ofertas sem local definido') : '',
+        lastDiagnosis?'Diagnóstico da busca disponível':''].filter(Boolean).join(' · ');
+    return '<details class="semester-summary"><summary><strong>Visão do semestre · '+esc(period)+'</strong><span>'+esc(caption)+'</span></summary>'+
+        teacherIssues.map(i=>'<div class="semester-item"><strong>'+esc(name('teachers',i.teacher))+'</strong>'+teacherIssueCard(i)+'</div>').join('')+
+        pending.map(({o,labels})=>'<div class="semester-item"><strong>Atenção · '+esc(name('subjects',o.subject))+'</strong><p>Local pendente: '+esc(labels.join(' e '))+'. A geração continua disponível.</p><button type="button" data-review-offer="'+esc(o.id)+'">Revisar oferta</button></div>').join('')+
+        (current?'<div class="semester-item"><strong>Alternativa · '+esc(current.name)+'</strong>'+(alternativeIssues.length?alternativeIssues.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>Cargas e conflitos de horário conferidos.</p>')+'</div>':'')+
+        (lastDiagnosis?'<section class="semester-item"><strong>Última tentativa · '+esc(lastDiagnosis.label)+'</strong>'+lastDiagnosis.reasons.map(r=>'<p>'+esc(r)+'</p>').join('')+'</section>':'')+
+        (!count?'<p>A geração verifica a combinação de horários, turmas, locais e cadeados.</p>':'')+'</details>';
+}
 function renderSchedule() {
     const plans = db.plans.filter(p => p.period === period);
     if (!plan())
         planId = plans.at(-1)?.id || '';
     const p = plan();
-    $('#content').innerHTML = `<div class="panel no-print schedule-tools"><div id="schedule-status"></div><div class="actions"><div class="command-group"><small>GERAÇÃO</small><div class="actions">${button('generate','✦ Gerar outra alternativa','primary')}<select id="plans" aria-label="Selecionar alternativa" class="plan-select"><option value="">Selecione uma grade</option>${plans.map(x=>`<option value="${esc(x.id)}" data-status="${planStatus(x)}" ${x.id===planId?'selected':''}>${planStatus(x)==='green'?'🟢':planStatus(x)==='yellow'?'🟡':'🔴'} ${esc(x.name)}</option>`).join('')}</select>${button('rename-plan','Renomear')}${button('cancel-generation','Cancelar busca')}</div></div><div class="command-group"><small>ALTERNATIVAS</small><div class="actions"><div class="delete-pair"><button id="delete-plan" class="delete-action" type="button" title="Excluir apenas a alternativa selecionada">${navIcons.delete}Excluir uma</button><button id="delete-all-plans" class="delete-action" type="button" title="Excluir todas as alternativas deste período">Excluir todas</button></div></div></div><div class="command-group"><small>EXPORTAÇÃO E VISUALIZAÇÃO</small><div class="actions">${button('pdf','Salvar PDF')}${button('word','Salvar Word')}<select id="view"><option value="cohort">Por turma</option><option value="teacher">Por professor</option><option value="graduate">Por formando</option></select></div></div></div><p class="muted">As alternativas anteriores são preservadas. O cadeado fixa uma aula. Arraste ou clique na aula e depois no destino para mover ou trocar blocos da mesma turma. Esc cancela. Botão direito altera a sala.</p><div id="schedule-diagnostics"></div>${!db.offers.length ? button('demo','Carregar exemplo fictício') : ''}</div><div id="report"></div><div id="tables"></div>`;
+    $('#content').innerHTML = `<div class="panel no-print schedule-tools"><div id="schedule-status"></div>${semesterSummary(p)}<div class="actions"><div class="command-group"><small>GERAÇÃO</small><div class="actions">${button('generate','✦ Gerar outra alternativa','primary')}<select id="plans" aria-label="Selecionar alternativa" class="plan-select"><option value="">Selecione uma grade</option>${plans.map(x=>`<option value="${esc(x.id)}" data-status="${planStatus(x)}" ${x.id===planId?'selected':''}>${planStatus(x)==='green'?'🟢':planStatus(x)==='yellow'?'🟡':'🔴'} ${esc(x.name)}</option>`).join('')}</select>${button('rename-plan','Renomear')}${button('cancel-generation','Cancelar busca')}</div></div><div class="command-group"><small>ALTERNATIVAS</small><div class="actions"><div class="delete-pair"><button id="delete-plan" class="delete-action" type="button" title="Excluir apenas a alternativa selecionada">${navIcons.delete}Excluir uma</button><button id="delete-all-plans" class="delete-action" type="button" title="Excluir todas as alternativas deste período">Excluir todas</button></div></div></div><div class="command-group"><small>EXPORTAÇÃO E VISUALIZAÇÃO</small><div class="actions">${button('pdf','Salvar PDF')}${button('word','Salvar Word')}<select id="view"><option value="cohort">Por turma</option><option value="teacher">Por professor</option><option value="graduate">Por formando</option></select></div></div></div><p class="muted">As alternativas anteriores são preservadas. O cadeado fixa uma aula. Arraste ou clique na aula e depois no destino para mover ou trocar blocos da mesma turma. Esc cancela. Botão direito altera a sala.</p><div id="schedule-diagnostics"></div>${!db.offers.length ? button('demo','Carregar exemplo fictício') : ''}</div><div id="report"></div><div id="tables"></div>`;
+    wireSemesterActions();
     $('#generate').onclick = generate;
     $('#cancel-generation').hidden = true;
     $<HTMLSelectElement>('#view').value = selectedView;
@@ -633,7 +695,7 @@ function generationProgress(cancel: () => void) {
             dismiss.onclick = () => {
                 window.clearTimeout(expiry);
                 followup.remove();
-                $('#generate').focus();
+                $('#generate')?.focus();
             };
             draw();
         }
@@ -653,6 +715,8 @@ async function generateDesktop(
     let saveError: unknown;
     const seen = new Set(db.plans.filter(p => p.period === period).map(Core.signature));
     const base = plan()?.id ?? '';
+    lastDiagnosis=undefined;
+    const attemptLabel=new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+(plan()?.name || 'Sem alternativa de base');
     const progress = generationProgress(() => cancelDesktopSearch?.());
     cancelDesktopSearch = () => {
         cancelled = true;
@@ -710,6 +774,7 @@ async function generateDesktop(
         } else if (result.status === 'infeasible') {
             message = 'Não existe grade com as restrições atuais.';
             diagnosis = result.diagnosis ?? [];
+            lastDiagnosis={revision:db.revision,period,label:attemptLabel,reasons:diagnosis.length?diagnosis:[message]};
             bad = true;
         } else if (result.status === 'timeout') {
             message = 'Tempo de busca encerrado sem encontrar outra grade válida. A viabilidade continua em aberto.';
@@ -814,12 +879,13 @@ function renderList() {
                     const count=x.available.slice(i*6,(i+1)*6).filter(Boolean).length;
                     return '<div><span>'+esc(day.slice(0,3))+'</span><strong>'+count+'/6</strong></div>';
                 }).join('')+'</div>';}
-            return '<article class="record-card"><div class="record-card-head"><span class="record-card-icon">'+(navIcons[key]||'')+'</span><div class="record-card-title"><h3>'+esc(title)+'</h3><small>'+esc(subtitle)+'</small></div>'+badge+'</div>'+
+            if(key==='teachers') body+=teacherIssues.filter(i=>i.teacher===id).map(teacherIssueCard).join('');
+            return '<article data-record-id="'+esc(id)+'" class="record-card"><div class="record-card-head"><span class="record-card-icon">'+(navIcons[key]||'')+'</span><div class="record-card-title"><h3>'+esc(title)+'</h3><small>'+esc(subtitle)+'</small></div>'+badge+'</div>'+
             '<div class="record-card-body">'+body+'</div><div class="record-card-actions"><button type="button" class="edit-action" data-edit="'+esc(id)+'">'+navIcons.edit+'Editar</button><button type="button" class="delete-action" data-delete="'+esc(id)+'">'+navIcons.delete+'Excluir</button></div></article>';
         }).join('');
         $('#content').innerHTML='<div class="panel records-panel record-card-panel"><div class="actions">'+button('add','+ Adicionar','primary')+sorter+
           '<span class="muted">Cadastros preservam as grades. Alterações podem deixar avisos de inconsistência.</span></div>'+
-          searchBar+
+          searchBar+(key==='teachers'?'<label class="pending-toggle"><input id="pending-teachers" type="checkbox" '+(onlyPendingTeachers?'checked':'')+'> Só com pendências</label>':'')+
           '<div class="record-card-grid">'+cards+'</div>'+(rows.length?'':'<p class="muted">Nenhum cadastro ainda.</p>')+'</div>';
     }else{
         const title=({rooms:'Sala',subjects:'Disciplina',cohorts:'Turma'} as Record<string,string>)[key];
@@ -843,12 +909,15 @@ function renderList() {
         let visible = 0;
         $$('.record-card, [data-record-row]').forEach(el => {
             const value = searchable(el.textContent || '');
-            el.hidden = !terms.every(term => value.includes(term));
+            el.hidden = !terms.every(term => value.includes(term)) || (key==='teachers' && onlyPendingTeachers && !teacherIssues.some(i=>i.teacher===el.dataset.recordId));
             if (!el.hidden) visible++;
         });
         clearSearch.hidden = !search.value;
         $('#record-count').textContent = visible + ' registro(s)';
     };
+    const toggle=$<HTMLInputElement>('#pending-teachers');
+    if(toggle){toggle.onchange=()=>{onlyPendingTeachers=toggle.checked;search.dispatchEvent(new Event('input'));};search.dispatchEvent(new Event('input'));}
+    wireSemesterActions();
     clearSearch.onclick = () => {
         search.value = '';
         search.dispatchEvent(new Event('input'));

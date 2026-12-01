@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.5.0 — Visão do semestre
+
+### Adicionado
+- Resumo do semestre e revisão da disponibilidade de professores por turno, com filtro e atalhos para os cadastros.
+
 ## 1.4.1 — Diagnóstico de geração
 
 ### Melhorado

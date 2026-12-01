@@ -687,3 +687,18 @@ body:has(.generation-progress) #cancel-generation { display: none; }
  outline: 1px solid #946e28; outline-offset: -1px; box-shadow: none;
 }
 .cel-confirm-message { white-space: pre-line; overflow-wrap: anywhere; }
+
+.semester-summary { border-block:1px solid #d7e3dc; margin:8px 0 14px; padding:8px 0; }
+.semester-summary>summary { cursor:pointer; color:#194f3e; padding:5px 2px; }
+.semester-summary>summary span { display:inline-block; color:#495e54; font-size:12px; margin-inline-start:12px; }
+.semester-item { padding:10px 8px; border-top:1px solid #d7e3dc; }
+.semester-item p,.teacher-shortage p { margin:6px 0; }
+.teacher-shortage { border-inline-start:3px solid #a55e22; padding:8px 10px; margin-block:8px; background:#fff7eb; }
+.teacher-shortage details { margin-top:7px; }
+.teacher-shortage summary { cursor:pointer; }
+.teacher-shortage button,.semester-item button { min-height:30px; padding:4px 8px; }
+.semester-count { margin-inline-start:auto; background:#f6e4cb; color:#643c1a; border-radius:12px; padding:1px 7px; }
+.pending-toggle { display:inline-flex; align-items:center; gap:6px; margin:0 0 10px; }
+.record-card[hidden] { display:none; }
+.availability caption { text-align:left; font-size:12px; padding:6px; }
+.availability td.isolated-period { outline:2px dashed #915717; outline-offset:-2px; }

@@ -145,6 +145,7 @@ async function run() {
             const diagnostic = await js("document.querySelector('#generation-followup ul').textContent");
             assert(diagnostic.includes('Algoritmos') && diagnostic.includes('Cálculo I'));
             assert(diagnostic.includes(impossible.rooms[0].name));
+            assert(await js("document.querySelector('.semester-summary').textContent.includes('Última tentativa') && document.querySelector('.semester-summary').textContent.includes('Algoritmos')"));
             await js("document.querySelector('#generation-followup button').click(); true");
             assert.equal(read().plans.length, 0);
 
@@ -159,6 +160,11 @@ async function run() {
             await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
             await js("document.querySelector('#generate').click(); true");
             await waitFor(() => js("document.querySelector('#generation-followup ul')?.textContent.includes('precisa de 5 blocos distintos, mas tem 4')"));
+            assert(await js("document.querySelector('.semester-summary').textContent.includes('5 blocos distintos')"));
+            await js("document.querySelector('[data-review-teacher]').click();document.querySelector('#all').click();document.querySelector('#form').requestSubmit();true");
+            await waitFor(() => js("!document.querySelector('#editor').open"));
+            await js("document.querySelector('[data-page=schedule]').click();true");
+            assert(await js("!document.querySelector('.semester-summary').textContent.includes('Última tentativa') && !document.querySelector('.semester-count')"));
             assert.equal(read().plans.length, 0);
         }
     } finally {

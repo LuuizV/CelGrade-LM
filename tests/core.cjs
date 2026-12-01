@@ -232,3 +232,20 @@ test('excluir uma sala preserva ofertas e outras alternativas e permite restaura
  assert.equal(next.offers[0].room,null); assert.equal(next.cohorts[0].room,'');
  assert(impact.some(i=>i.includes(p.name)));
 });
+
+test('pendências docentes consideram duplas, sessões avulsas, turno e professor principal',()=>{
+ const d=C.demo(), t=d.teachers[0],o=d.offers[0],period=o.period;
+ d.offers=[o]; o.load=8; o.secondTeacher=d.teachers[1].id;
+ t.available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
+ d.teachers[1].available.fill(0);
+ const read=()=>C.semesterTeacherIssues(d,period);
+ assert.equal(read().length,1);assert.match(read()[0].reasons[0],/Déficit: 1/);
+ assert.deepEqual(C.semesterTeacherIssues(d,'2028.1'),[]);
+ t.available[7]=1;assert.deepEqual(read(),[]);
+ o.practiceAfternoon=true;o.load=10;o.practiceLoad=2;o.splitPractice=true;
+ t.afternoonAvailable=Array(30).fill(0);t.afternoonAvailable[0]=t.afternoonAvailable[1]=1;
+ assert.equal(read()[0].afternoon,true);assert.match(read()[0].reasons[0],/distintos/);
+ t.available[7]=0;assert.equal(read().length,2);
+ t.available[7]=1;t.afternoonAvailable[1]=0;t.afternoonAvailable[2]=1;
+ assert.deepEqual(read(),[]);
+});

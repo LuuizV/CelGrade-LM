@@ -434,3 +434,24 @@ test('aviso de locais indefinidos conta cada oferta uma vez e lista sala e labor
         assert.match(a.$('#pending-locations li').textContent,/sala e laboratório/);
     } finally { await a.close(); }
 });
+
+test('semestre: filtro, sala pendente, revisão e correção de uma dupla docente',async()=>{
+ const a=await app(d=>{
+   d.offers[0].room=null;
+   d.teachers[0].available=Array.from({length:30},(_,i)=>Number([0,1,2,4].includes(i)));
+ });try{
+  const {$,w}=a, summary=()=>$('.semester-summary').textContent;
+  assert.match(summary(),/1 professor com impedimento/);assert.match(summary(),/1 oferta sem local/);
+  assert.equal($('.semester-count').textContent,'1');
+  $('[data-page=teachers]').click();$('#pending-teachers').click();
+  assert.equal($('#record-count').textContent,'1 registro(s)');
+  $('#record-search').value='Carlos';$('#record-search').dispatchEvent(new w.Event('input'));
+  assert.equal($('#record-count').textContent,'0 registro(s)');$('#record-search-clear').click();
+  $('[data-review-teacher]').click();assert.equal(w.document.querySelectorAll('.isolated-period').length,2);
+  $('input[name=available][value="3"]').click();
+  $('#form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+  assert.equal(w.document.querySelector('.semester-count'),null);
+  $('[data-page=schedule]').click();assert.match(summary(),/Nenhum impedimento/);
+  $('.semester-summary [data-review-offer]').click();assert($('#editor').open);
+ }finally{await a.close();}
+});
