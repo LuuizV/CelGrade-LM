@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.4.1",
+    "date": "2026-12-01",
+    "title": "Diagnóstico de geração",
+    "changes": {
+      "Melhorado": ["O aviso de grade inviável mostra déficits de blocos, ofertas em conflito ou o efeito dos cadeados, conforme o diagnóstico do motor."]
+    }
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-01",
     "title": "Práticas por bloco e turno",

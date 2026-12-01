@@ -12,7 +12,7 @@ def emit(**message):
     print(json.dumps(message, ensure_ascii=True), flush=True)
 
 
-def build(data):
+def build(data, diagnosis=None):
     model = cp_model.CpModel()
     period = data["period"]
     db = data["db"]
@@ -27,6 +27,7 @@ def build(data):
     assignments = {}
     preferences = []
     block_phase = {}
+    assumptions = {}
 
     def place(o, lesson, v):
         shift = int(bool(o.get("afternoon") or lesson.get("practiceAfternoon")))
@@ -49,6 +50,11 @@ def build(data):
     for lesson in fixed:
         place(offers[lesson["offer"]], lesson, model.new_constant(1))
     for oid, o in offers.items():
+        required_offer = None
+        if diagnosis is not None:
+            required_offer = model.new_bool_var("")
+            assumptions[required_offer.index] = oid
+            model.add_assumption(required_offer)
         teacher = teachers[o["teacher"]]
         practice = o.get("practiceLoad", 0)
         tasks = [("normal", None, o["load"] - practice, o.get("room", ""))]
@@ -74,6 +80,7 @@ def build(data):
                 if not count:
                     continue
                 choices = []
+                starts = set()
                 for start in range(30):
                     if start % 6 + length > 6 or (length == 2 and start % 2):
                         continue
@@ -95,10 +102,20 @@ def build(data):
                             lesson["practiceSession"] = session
                         assignments[key] = (v, lesson)
                         choices.append(v)
+                        starts.add(start)
                         place(o, lesson, v)
                         if preferred and rid == preferred:
                             preferences.append(length * v)
-                model.add(sum(choices) == count)
+                demand = model.add(sum(choices) == count)
+                if required_offer is not None:
+                    demand.only_enforce_if(required_offer)
+                    if len(starts) < count:
+                        diagnosis["shortages"].append(dict(offer=oid, kind=kind, session=session,
+                            afternoon=bool(shift), length=length, needed=count, available=len(starts)))
+                    if session and not any(l["offer"] == oid for l in fixed):
+                        split = diagnosis["split"].setdefault(oid, [set(), 0, bool(shift)])
+                        split[0].update(start // 2 for start in starts)
+                        split[1] += count
 
     for values in resources.values():
         model.add_at_most_one(values)
@@ -119,6 +136,8 @@ def build(data):
         model.add(sum(split) == 2).only_enforce_if(paired)
         model.add(sum(split) < 2).only_enforce_if(paired.Not())
         simultaneous.append(paired)
+    if diagnosis is not None:
+        diagnosis["assumptions"] = assumptions
     return model, assignments, offers, occupancy, groups, preferences, simultaneous
 
 
@@ -212,6 +231,71 @@ def lessons_for(data, problem, solver):
     ]
 
 
+def teacher_block_shortages(data, offer_ids):
+    db = data["db"]
+    teachers = {t["id"]: t for t in db["teachers"]}
+    loads = defaultdict(lambda: [0, []])
+    for o in db["offers"]:
+        if o["id"] not in offer_ids:
+            continue
+        practice = o.get("practiceLoad", 0)
+        morning_or_afternoon = bool(o.get("afternoon"))
+        loads[o["teacher"], morning_or_afternoon][0] += (o["load"] - practice) // 2
+        if practice:
+            afternoon = morning_or_afternoon or bool(o.get("practiceAfternoon"))
+            periods_per_session = practice // 2
+            demand = loads[o["teacher"], afternoon]
+            if o.get("splitPractice"):
+                demand[0] += (periods_per_session // 2) * 2
+                if periods_per_session % 2:
+                    demand[1].append(2)
+            else:
+                demand[0] += periods_per_session
+
+    shortages = []
+    for (teacher, afternoon), (doubles, singles) in loads.items():
+        resource = teachers[teacher]
+        available = resource.get("afternoonAvailable", [1] * 30) if afternoon else resource["available"]
+        blocks = [available[start:start+2] for start in range(0, 30, 2)]
+        complete = sum(all(block) for block in blocks)
+        usable = [i for i, block in enumerate(blocks) if any(block)]
+        needed = doubles + max((sum(singles) + 1) // 2, max(singles, default=0))
+        if needed > len(usable) or doubles > complete:
+            ids = [o["id"] for o in db["offers"] if o["id"] in offer_ids and o["teacher"] == teacher
+                   and ((bool(o.get("afternoon")) == afternoon and o["load"] > o.get("practiceLoad", 0))
+                        or (o.get("practiceLoad", 0) and
+                            bool(o.get("afternoon") or o.get("practiceAfternoon")) == afternoon))]
+            shortages.append(dict(teacher=teacher, afternoon=afternoon, needed=needed, available=len(usable),
+                                  doubles=doubles, complete=complete, blocks=usable, offers=ids))
+    return shortages
+
+
+def explain_infeasible(data):
+    diagnosis = {"shortages": [], "split": {}}
+    problem = build(data, diagnosis)
+    if problem is None:
+        return {}
+    shortages = diagnosis["shortages"]
+    for oid, (blocks, needed, afternoon) in diagnosis["split"].items():
+        if len(blocks) < needed and not any(row["offer"] == oid for row in shortages):
+            shortages.append(dict(offer=oid, kind="practice", afternoon=afternoon,
+                needed=needed, available=len(blocks), length=2, split=True))
+    teacher_shortages = teacher_block_shortages(data, set(problem[2]))
+    if shortages or teacher_shortages:
+        return {"shortages": shortages, "teachers": teacher_shortages}
+    if data["fixed"]:
+        without_locks = build({**data, "fixed": []})
+        if without_locks is not None:
+            _, status = solve(without_locks, 3, data["seed"])
+            if status in (cp_model.FEASIBLE, cp_model.OPTIMAL):
+                return {"unlock": True}
+    solver, status = solve(problem, 5, data["seed"])
+    if status == cp_model.INFEASIBLE:
+        return {"offers": [diagnosis["assumptions"][i]
+                           for i in solver.sufficient_assumptions_for_infeasibility()]}
+    return {}
+
+
 def run(data):
     feasible = (cp_model.FEASIBLE, cp_model.OPTIMAL)
     seed = data["seed"]
@@ -223,7 +307,10 @@ def run(data):
     first[0].maximize(sum(first[-1]))
     solver, status = solve(first, 7, seed)
     if status not in feasible:
-        emit(status={cp_model.INFEASIBLE: "infeasible", cp_model.UNKNOWN: "timeout"}.get(status, "error"))
+        if status == cp_model.INFEASIBLE:
+            emit(status="infeasible", **explain_infeasible(data))
+        else:
+            emit(status="timeout" if status == cp_model.UNKNOWN else "error")
         return
     chosen = {key for key, (v, _) in first[1].items() if solver.value(v)}
     emit(status="candidate", lessons=lessons_for(data, first, solver))

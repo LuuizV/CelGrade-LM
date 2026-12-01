@@ -607,7 +607,7 @@ function generationProgress(cancel: () => void) {
             followup.hidden = false;
             draw();
         },
-        finish(message: string, bad: boolean, count: number) {
+        finish(message: string, bad: boolean, count: number, diagnosis: string[] = []) {
             window.clearInterval(timer);
             finished = true;
             status = message;
@@ -620,7 +620,16 @@ function generationProgress(cancel: () => void) {
                 count > 1 ? 'Busca concluída · melhoria salva' : 'Busca encerrada';
             const dismiss = followup.querySelector('button')!;
             dismiss.textContent = 'Fechar aviso';
-            const expiry = window.setTimeout(() => followup.remove(), bad ? 12000 : 8000);
+            if (diagnosis.length) {
+                const items = document.createElement('ul');
+                for (const reason of diagnosis) {
+                    const item = document.createElement('li');
+                    item.textContent = reason;
+                    items.append(item);
+                }
+                dismiss.before(items);
+            }
+            const expiry = diagnosis.length ? undefined : window.setTimeout(() => followup.remove(), bad ? 12000 : 8000);
             dismiss.onclick = () => {
                 window.clearTimeout(expiry);
                 followup.remove();
@@ -687,6 +696,7 @@ async function generateDesktop(
     });
     let message: string;
     let bad = false;
+    let diagnosis: string[] = [];
     try {
         const result = await search(period, base, db.revision);
         await pending;
@@ -698,7 +708,8 @@ async function generateDesktop(
             message = saved + ' nova(s) alternativa(s). Melhor atendimento encontrado: ' + best.attended + ' de ' + best.total + ' formandos.' +
                 (proven ? ' Máximo demonstrado pelo motor.' : ' Máximo ainda não demonstrado.');
         } else if (result.status === 'infeasible') {
-            message = 'Não existe grade que cumpra simultaneamente as restrições cadastradas e as aulas fixadas.';
+            message = 'Não existe grade com as restrições atuais.';
+            diagnosis = result.diagnosis ?? [];
             bad = true;
         } else if (result.status === 'timeout') {
             message = 'Tempo de busca encerrado sem encontrar outra grade válida. A viabilidade continua em aberto.';
@@ -718,7 +729,7 @@ async function generateDesktop(
         controlsDisabledForSearch.clear();
         render();
     }
-    progress.finish(message, bad, saved);
+    progress.finish(message, bad, saved, diagnosis);
 }
 async function generate() {
     if (busy || saving)

@@ -3,11 +3,68 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
 import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice,
-    roomLabel, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
+    roomLabel, shiftTimes, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
 export type SearchEvent = { status: 'candidate'; plan: Plan } | { status: 'progress'; phase: SearchPhase };
-export type SearchResult = { status: 'complete' | 'timeout' | 'infeasible' | 'cancelled'; maximum?: boolean; attended?: number };
+export type SearchResult = { status: 'complete' | 'timeout' | 'infeasible' | 'cancelled'; maximum?: boolean; attended?: number; diagnosis?: string[] };
+
+type InfeasibleDiagnostics = {
+    shortages?: {offer: string; kind: 'normal' | 'practice'; session?: number; afternoon: boolean;
+        length: number; needed: number; available: number; split?: boolean}[];
+    teachers?: {teacher: string; afternoon: boolean; needed: number; available: number;
+        doubles: number; complete: number; blocks: number[]; offers: string[]}[];
+    offers?: string[];
+    unlock?: boolean;
+};
+
+function describeInfeasible(db: DB, fixed: Lesson[], detail: InfeasibleDiagnostics): string[] {
+    const shift = (afternoon: boolean) => afternoon ? 'à tarde' : 'pela manhã';
+    const title = (id: string) => {
+        const o = db.offers.find(offer => offer.id === id);
+        return db.subjects.find(s => s.id === o?.subject)?.name ?? id;
+    };
+    if (detail.unlock) return ['O motor encontrou uma grade viável sem os cadeados. Destrave uma ou mais aulas fixadas e gere de novo.'];
+    const lines = (detail.teachers ?? []).map(row => {
+        const teacher = db.teachers.find(t => t.id === row.teacher)?.name ?? 'Professor';
+        const days = ['seg', 'ter', 'qua', 'qui', 'sex'];
+        const times = shiftTimes(row.afternoon);
+        const windows = row.blocks.map(block => days[Math.floor(block / 3)] + ' ' + times[(block % 3) * 2].split('–')[0]);
+        const count = row.doubles > row.complete
+            ? 'precisa de ' + row.doubles + ' blocos duplos completos, mas tem ' + row.complete
+            : 'precisa de ' + row.needed + ' blocos distintos, mas tem ' + row.available;
+        return teacher + ' (' + row.offers.map(title).join(', ') + ') ' + count + ' ' + shift(row.afternoon) +
+            (windows.length ? ' (' + windows.join(', ') + ').' : '.') +
+            ' Revise a disponibilidade do professor ou o turno das práticas.';
+    });
+    for (const row of detail.shortages ?? []) {
+        const offer = db.offers.find(o => o.id === row.offer);
+        if (!offer) continue;
+        const teacher = db.teachers.find(t => t.id === offer.teacher)?.name;
+        const room = db.rooms.find(r => r.id === offerLocation(offer, row.kind));
+        const kind = row.kind === 'normal' ? 'aulas normais' : row.split ? 'P1 e P2' : 'prática' + (row.session ? ' P' + row.session : '');
+        const unit = row.split ? 'blocos duplos distintos' : row.length === 2 ? 'blocos duplos' : 'períodos';
+        lines.push(title(row.offer) + ' (' + kind + ') precisa de ' + row.needed + ' ' + unit + ' ' + shift(row.afternoon) +
+            ' e tem ' + row.available + '. Confira a disponibilidade de ' + (teacher ?? 'docente') +
+            (room ? ' e de ' + roomLabel(room) : '') + '.');
+    }
+    if (lines.length) return lines;
+    if (detail.offers?.length) {
+        lines.push('Estas ofertas já entram em conflito entre si com as restrições atuais. Confira os cadastros abaixo.');
+        for (const id of detail.offers) {
+            const o = db.offers.find(offer => offer.id === id);
+            if (!o) continue;
+            const resources = [db.cohorts.find(c => c.id === o.cohort)?.name,
+                db.teachers.find(t => t.id === o.teacher)?.name,
+                ...db.rooms.filter(r => r.id === o.room || r.id === o.practiceRoom).map(roomLabel)];
+            lines.push([title(id), ...resources.filter(Boolean)].join(' · '));
+        }
+        if (fixed.length) lines.push('O diagnóstico considerou ' + fixed.length + ' aula(s) fixada(s).');
+        return lines;
+    }
+    return fixed.length ? ['A busca considerou ' + fixed.length + ' aula(s) fixada(s). Revise os cadeados e os horários disponíveis.']
+        : ['O motor comprovou o conflito, mas não isolou as ofertas no tempo de diagnóstico.'];
+}
 
 export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
     validate({...db, plans: [plan]});
@@ -136,9 +193,13 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
                         }
                         case 'complete':
                         case 'timeout':
-                        case 'infeasible':
                             outcome = message;
                             break;
+                        case 'infeasible':
+                            outcome = {status: 'infeasible', diagnosis: describeInfeasible(db, fixed, message)};
+                            break;
+                        case 'invalid_fixed':
+                            throw Error('As aulas fixadas não permitem completar a carga cadastrada. Revise os cadeados e a duração dos blocos.');
                         default:
                             throw Error('O motor de geração encontrou um erro.');
                     }

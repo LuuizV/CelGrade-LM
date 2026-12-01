@@ -142,7 +142,23 @@ async function run() {
             await js("document.querySelector('#generate').click(); true");
             await waitFor(() => js("document.querySelector('#generation-followup')?.textContent.includes('Não existe grade')"));
             assert(await js("!document.querySelector('#app-version').disabled"));
-            await waitFor(() => js("!document.querySelector('#generation-followup')"), 15000);
+            const diagnostic = await js("document.querySelector('#generation-followup ul').textContent");
+            assert(diagnostic.includes('Algoritmos') && diagnostic.includes('Cálculo I'));
+            assert(diagnostic.includes(impossible.rooms[0].name));
+            await js("document.querySelector('#generation-followup button').click(); true");
+            assert.equal(read().plans.length, 0);
+
+            const overloaded = Core.demo();
+            overloaded.revision = read().revision;
+            overloaded.offers = overloaded.offers.slice(0, 2);
+            Object.assign(overloaded.offers[0], {teacher:'t1', load:4, practiceLoad:2, splitPractice:true});
+            overloaded.offers[1].teacher = 't1';
+            overloaded.teachers[0].available = Array.from({length:30}, (_, slot) => Number(slot < 2 || slot === 6 || slot === 7 || slot === 12 || slot === 13 || slot === 18 || slot === 19));
+            store.save(overloaded);
+            await win.loadFile(path.join(appRoot, 'web/index.html'));
+            await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+            await js("document.querySelector('#generate').click(); true");
+            await waitFor(() => js("document.querySelector('#generation-followup ul')?.textContent.includes('precisa de 5 blocos distintos, mas tem 4')"));
             assert.equal(read().plans.length, 0);
         }
     } finally {

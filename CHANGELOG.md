@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.4.1 — Diagnóstico de geração
+
+### Melhorado
+- A busca mostra déficits de blocos, ofertas em conflito ou o efeito dos cadeados quando a grade é inviável.
+- O diagnóstico permanece disponível até ser fechado.
+
 ## 1.4.0 — Práticas por bloco e turno
 
 ### Adicionado
