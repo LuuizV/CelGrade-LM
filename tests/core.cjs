@@ -131,7 +131,10 @@ test('práticas: blocos separados, cadeados e alteração de sala',()=>{
  const l=p.lessons[0];l.locked=true;
  assert.deepEqual(C.generate(d,'2027.1',p,2).lessons.find(x=>x.id===l.id),l);
  assert(C.changeRoom(d,p,l.id,l.room).red.length);
- l.locked=false;assert(C.changeRoom(d,p,l.id,d.rooms.find(r=>r.id!==l.room).id).red.length);
+ l.locked=false;
+ const other=d.rooms.find(r=>r.id!==l.room);
+ other.available[l.day*6+l.slot]=0;
+ assert(C.changeRoom(d,p,l.id,other.id).red.length);
 });
 test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>{
  const {Store}=require('../dist/storage'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
