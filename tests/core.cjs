@@ -144,11 +144,11 @@ test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>
  }finally{store.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('práticas: sessões identificadas podem conter períodos em dias diferentes',()=>{
+test('práticas: sessões identificadas podem ocupar duplas em dias diferentes',()=>{
  const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
  for(let i=0;i<2;i++){
   const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;
-  d.teachers[i].available=Array.from({length:30},(_,k)=>[0,7,14,21].includes(k)?1:0);
+  d.teachers[i].available=Array.from({length:30},(_,k)=>[0,1,6,7].includes(k)?1:0);
  }
  const p=C.generate(d,'2027.1',undefined,5);
  assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
@@ -174,4 +174,16 @@ test('práticas: conflitos por período para três disciplinas distintas, turma 
  d.offers[1].teacher='t2';const p={id:'p',period:'2027.1',lessons:[a,{...b,day:1,slot:2,length:2}]};
  assert.equal(C.move(d,p,'b',2,2,'r2').red.length,0);
  assert(C.move(d,p,'b',2,2,'r1').red.some(x=>x.includes('sala')));
+});
+
+test('a geração rejeita carga normal ímpar, sessão prática ímpar e cadeado avulso',()=>{
+ const d=C.demo(),period=d.periods[0],o=d.offers[0],base=C.generate(d,period,undefined,2);
+ o.load=3;
+ assert.throws(()=>C.generate(d,period,undefined,2),/3 períodos normais/);
+ Object.assign(o,{load:6,practiceLoad:6,splitPractice:true});
+ assert.throws(()=>C.generate(d,period,undefined,2),/3 períodos por sessão prática/);
+ Object.assign(o,{load:4,practiceLoad:0,splitPractice:false});
+ Object.assign(base.lessons[0],{length:1,locked:true});
+ C.validate({...d,plans:[base]});
+ assert.throws(()=>C.generate(d,period,base,2),/aula avulsa fixada/);
 });

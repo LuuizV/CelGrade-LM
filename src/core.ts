@@ -97,6 +97,24 @@ export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
   return { normal: o.load - practice, practice };
 }
+export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
+  const title = (o: Offer) => d.subjects.find(s => s.id === o.subject)?.name ?? o.subject;
+  const issues: string[] = [];
+  for (const o of offers) {
+    const {normal,practice} = offerLoads(o);
+    const session = o.splitPractice ? practice / 2 : practice;
+    if (normal % 2) issues.push(title(o) + ': ' + normal + ' períodos normais. Informe uma quantidade par.');
+    if (session % 2) issues.push(title(o) + ': ' + session + (o.splitPractice ? ' períodos por sessão prática' : ' períodos práticos') +
+      '. Informe uma quantidade par por sessão.');
+  }
+  for (const lesson of fixed) {
+    if (lesson.length !== 2) {
+      const offer = offers.find(o => o.id === lesson.offer);
+      issues.push((offer ? title(offer) : 'Oferta') + ': há uma aula avulsa fixada. Retire o cadeado antes de gerar.');
+    }
+  }
+  if (issues.length) throw Error('A geração exige blocos de dois períodos.\n' + [...new Set(issues)].join('\n'));
+}
 export function offerLocation(o: Offer, kind: 'normal' | 'practice'): string | null | undefined {
   return kind === 'practice' ? o.practiceRoom : o.room;
 }
@@ -654,6 +672,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     d.rooms.map(() => ALL_30)
   ];
   const fixed = structuredClone(base?.lessons.filter(l => l.locked) || []);
+  validateDoubleBlocks(d,offers,fixed);
   const invalid = hardIssues(d, fixed);
   if (invalid.length)
     throw Error('Aulas fixas inválidas: ' + invalid.join('; '));
@@ -686,8 +705,8 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           const ai = si.get(a)!, bi = si.get(b)!;
           related[ai].set(bi, (related[ai].get(bi) || 0) + 1);
         }
-  for (const paired of [true, false]) {
-    const deadline = start + (paired ? 1000 : 3000);
+  const deadline = start + 3000;
+  {
     let expired = false, nodes = 0;
     const tb = [d.teachers.map(() => 0), d.teachers.map(() => 0)];
     const rb = [d.rooms.map(() => 0), d.rooms.map(() => 0)];
@@ -748,11 +767,11 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const c = o.cohort ? (ci.get(o.cohort) ?? -1) : -1;
       const preferred = fixedRoom >= 0 ? fixedRoom : (c >= 0 ? (ri.get(d.cohorts[c].room) ?? -1) : -1);
       while (remaining) {
-        const length = paired ? Math.min(2, remaining) : 1, t = ti.get(o.teacher)!;
+        const length = 2, t = ti.get(o.teacher)!;
         const choices: Choice[] = [];
         for (let day = 0; day < 5; day++)
           for (let sl = 0; sl <= 6 - length; sl++) {
-            if (length === 2 && sl % 2)
+            if (sl % 2)
               continue;
             const start = day * 6 + sl, mask = ((1 << length) - 1) << start;
             if ((teacherFree[shift][t] & mask) !== mask)

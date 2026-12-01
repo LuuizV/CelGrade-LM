@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-11-30",
+    "title": "Geração exclusivamente em blocos duplos",
+    "changes": {
+      "Melhorado": [
+        "Todas as aulas geradas ocupam dois períodos consecutivos. Cargas ímpares e aulas avulsas fixadas são identificadas antes da busca."
+      ]
+    }
+  },
+  {
     "version": "1.1.0",
     "date": "2026-11-30",
     "title": "Locais indefinidos e busca nos cadastros",

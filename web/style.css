@@ -641,3 +641,5 @@ body:has(.generation-progress) #cancel-generation { display: none; }
 .status-locations ul { padding-left: 18px; margin: 6px 0; }
 .status-locations li + li { margin-top: 6px; }
 .record-search-bar [hidden], [data-record-row][hidden] { display: none; }
+
+.generation-detail p { white-space: pre-line; }

@@ -27,11 +27,12 @@ async function run() {
     const period = db.periods[0];
     if (!file) {
         const first = db.offers[0];
-        first.practiceLoad = 2;
+        first.load = 6;
+        first.practiceLoad = 4;
         first.splitPractice = true;
         first.practiceRoom = db.rooms[0].id;
         const second = db.offers[1];
-        second.practiceLoad = 2;
+        second.practiceLoad = 4;
         second.splitPractice = true;
         second.practiceRoom = null;
         first.room = null;
@@ -114,12 +115,12 @@ async function run() {
             impossible.revision = read().revision;
             impossible.offers = impossible.offers.slice(0, 2);
             for (const offer of impossible.offers) {
-                offer.load = 1;
-                offer.practiceLoad = 1;
+                offer.load = 2;
+                offer.practiceLoad = 2;
                 offer.practiceRoom = impossible.rooms[0].id;
             }
             for (const teacher of impossible.teachers) {
-                teacher.available = Array.from({length: 30}, (_, slot) => Number(slot === 0));
+                teacher.available = Array.from({length: 30}, (_, slot) => Number(slot === 0 || slot === 1));
             }
             store.save(impossible);
             await win.loadFile(path.join(appRoot, 'web/index.html'));

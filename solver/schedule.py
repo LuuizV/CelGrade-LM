@@ -12,7 +12,7 @@ def emit(**message):
     print(json.dumps(message, ensure_ascii=True), flush=True)
 
 
-def build(data, paired):
+def build(data):
     model = cp_model.CpModel()
     period = data["period"]
     db = data["db"]
@@ -55,40 +55,36 @@ def build(data, paired):
                 l["length"] for l in fixed
                 if l["offer"] == oid and l.get("kind", "normal") == kind and l.get("practiceSession") == session
             )
-            if remaining < 0:
+            if remaining < 0 or remaining % 2:
                 return None
+            if not remaining:
+                continue
             preferred = required or cohorts.get(o.get("cohort"), {}).get("room")
-            by_length = {1: [], 2: []}
-            for length in (1, 2):
-                if remaining < length:
+            choices = []
+            length = 2
+            for start in range(30):
+                if start % 2:
                     continue
-                for start in range(30):
-                    if length == 2 and start % 2:
+                slots = range(start, start + length)
+                if not all(available[s] for s in slots):
+                    continue
+                eligible_rooms = [""] if required is None else [required] if required else rooms
+                for rid in eligible_rooms:
+                    if rid and not shift and not all(rooms[rid]["available"][s] for s in slots):
                         continue
-                    slots = range(start, start + length)
-                    if not all(available[s] for s in slots):
-                        continue
-                    eligible_rooms = [""] if required is None else [required] if required else rooms
-                    for rid in eligible_rooms:
-                        if rid and not shift and not all(rooms[rid]["available"][s] for s in slots):
-                            continue
-                        key = (oid, kind, session, length, start, rid)
-                        v = model.new_bool_var("")
-                        lesson = dict(offer=oid, day=start // 6, slot=start % 6, length=length, room=rid, locked=False)
-                        if kind == "practice":
-                            lesson["kind"] = kind
-                        if session is not None:
-                            lesson["practiceSession"] = session
-                        assignments[key] = (v, lesson)
-                        by_length[length].append(v)
-                        place(o, lesson, v)
-                        if preferred and rid == preferred:
-                            preferences.append(length * v)
-            if paired:
-                model.add(sum(by_length[1]) == remaining % 2)
-                model.add(sum(by_length[2]) == remaining // 2)
-            else:
-                model.add(sum(by_length[1]) + 2 * sum(by_length[2]) == remaining)
+                    key = (oid, kind, session, length, start, rid)
+                    v = model.new_bool_var("")
+                    lesson = dict(offer=oid, day=start // 6, slot=start % 6, length=length, room=rid, locked=False)
+                    if kind == "practice":
+                        lesson["kind"] = kind
+                    if session is not None:
+                        lesson["practiceSession"] = session
+                    assignments[key] = (v, lesson)
+                    choices.append(v)
+                    place(o, lesson, v)
+                    if preferred and rid == preferred:
+                        preferences.append(length * v)
+            model.add(sum(choices) == remaining // 2)
 
     for values in resources.values():
         model.add_at_most_one(values)
@@ -167,14 +163,12 @@ def add_objective(problem, data):
                 model.add_min_equality(gap, [before, after, occupied[i].Not()])
                 gaps.append(gap)
     total_load = sum(o["load"] for o in offers.values())
-    placement_weight = total_load + 1
-    gap_weight = placement_weight ** 2
+    gap_weight = total_load + 1
     subject_weight = gap_weight * (len(gaps) + 1)
     graduate_weight = subject_weight * (len(fulfilled) + 1)
-    doubles = [v for key, (v, _) in assignments.items() if key[3] == 2]
     model.maximize(graduate_weight * sum(attended) + subject_weight * sum(fulfilled)
                    + gap_weight * (len(gaps) - sum(gaps))
-                   + placement_weight * sum(preferences) + sum(doubles))
+                   + sum(preferences))
     return attended, graduate_weight
 
 
@@ -197,21 +191,18 @@ def run(data):
     feasible = (cp_model.FEASIBLE, cp_model.OPTIMAL)
     seed = data["seed"]
     emit(status="progress", phase="searching")
-    first = build(data, True)
+    first = build(data)
     if first is None:
         emit(status="invalid_fixed")
         return
-    solver, status = solve(first, 2, seed)
-    if status not in feasible:
-        first = build(data, False)
-        solver, status = solve(first, 5, seed)
+    solver, status = solve(first, 7, seed)
     if status not in feasible:
         emit(status={cp_model.INFEASIBLE: "infeasible", cp_model.UNKNOWN: "timeout"}.get(status, "error"))
         return
     chosen = {key for key, (v, _) in first[1].items() if solver.value(v)}
     emit(status="candidate", lessons=lessons_for(data, first, solver))
     emit(status="progress", phase="attendance")
-    optimized = build(data, False)
+    optimized = first
     model, assignments, *_ = optimized
     attended, weight = add_objective(optimized, data)
     upper = len(attended)

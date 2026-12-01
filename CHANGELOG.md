@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.2.0 — Geração em blocos duplos
+
+### Melhorado
+- Aulas geradas exclusivamente em pares de períodos. A busca informa cargas ímpares e aulas avulsas fixadas.
+
 ## 1.1.0 — Locais indefinidos e busca nos cadastros
 
 ### Adicionado

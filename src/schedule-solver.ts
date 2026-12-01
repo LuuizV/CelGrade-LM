@@ -3,13 +3,14 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
 import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation,
-    roomLabel, teacherAfternoonAvailable, uid, validate } from './core';
+    roomLabel, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
 export type SearchEvent = { status: 'candidate'; plan: Plan } | { status: 'progress'; phase: SearchPhase };
 export type SearchResult = { status: 'complete' | 'timeout' | 'infeasible' | 'cancelled'; maximum?: boolean; attended?: number };
 
 export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
+    if (plan.lessons.some(l => l.length !== 2)) throw Error('O motor devolveu uma aula fora do formato de bloco duplo.');
     validate({...db, plans: [plan]});
     if (hardIssues(db, plan.lessons).length || completeness(db, plan).length)
         throw Error('O motor devolveu uma grade com conflitos ou carga incompleta.');
@@ -44,6 +45,7 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
         const offers = db.offers.filter(o => o.period === period);
         if (!offers.length) throw Error('Cadastre ofertas para este período.');
         const fixed = db.plans.find(p => p.id === baseId && p.period === period)?.lessons.filter(l => l.locked) ?? [];
+        validateDoubleBlocks(db, offers, fixed);
         const issues = hardIssues(db, fixed);
         if (issues.length) throw Error('Aulas fixadas inválidas. ' + issues.join(' '));
         for (const offer of offers) {
