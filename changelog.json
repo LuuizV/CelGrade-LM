@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-01",
+    "title": "Práticas por bloco e turno",
+    "changes": {
+      "Adicionado": ["Opção para forçar somente as aulas práticas da oferta no turno vespertino."],
+      "Corrigido": ["P1 e P2 usam blocos duplos diferentes. O rodízio paralelo junta P1 com P1 e P2 com P2."]
+    }
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-01",
     "title": "Rodízio de práticas e revisão das ofertas",

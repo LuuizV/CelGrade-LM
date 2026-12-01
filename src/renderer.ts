@@ -451,7 +451,7 @@ function graduateNote(id: string, p: Plan) { const r = Core.graduateReport(db, p
 function dropText(r: ReturnType<typeof Core.move>) { return r.red.length ? describeMovement(r.red, 'Quadro de horários') : r.yellow.length ? 'Movimento exige confirmação:\n' + r.yellow.join('\n') : 'Movimento permitido'; }
 function checkDrop(cell: HTMLElement) { const cached = dropCache.get(cell); if (cached)
     return cached; const p = plan()!, l = p.lessons.find(x => x.id === dragId); if (!l)
-    return { plan: p, red: ['Aula não encontrada'], yellow: [] }; const o = db.offers.find(x => x.id === l.offer)!; const afternoon = Core.isAfternoon(o); if (cell.dataset.shift !== (afternoon ? 'afternoon' : 'morning'))
+    return { plan: p, red: ['Aula não encontrada'], yellow: [] }; const o = db.offers.find(x => x.id === l.offer)!; const afternoon = Core.lessonIsAfternoon(o,l); if (cell.dataset.shift !== (afternoon ? 'afternoon' : 'morning'))
     return { plan: p, red: ['Mova dentro do mesmo turno (matutino ou vespertino).'], yellow: [] }; if (!afternoon && cell.dataset.cohort !== o.cohort)
     return { plan: p, red: ['Mova dentro da mesma turma. A oferta não muda de turma pelo arraste.'], yellow: [] }; return Core.move(db, p, l.id, +cell.dataset.day!, +cell.dataset.slot!, l.room); }
 function paintTargets() { dropCache.clear(); $$('td[data-cohort]').forEach(c => { c.classList.remove('red', 'yellow', 'green'); const r = checkDrop(c); dropCache.set(c, r); c.classList.add(r.red.length ? 'red' : r.yellow.length ? 'yellow' : 'green'); c.title = dropText(r); }); $$('[data-lesson]').forEach(el => el.classList.toggle('selected', el.dataset.lesson === dragId)); }
@@ -477,7 +477,7 @@ async function applyDrop(cell: HTMLElement) {
     try {
         await save(n, r.yellow.length ? 'Antes de movimento com exceção' : 'Antes de mover aula');
         const changed = r.plan.lessons.find(l=>{const old=previous.lessons.find(x=>x.id===l.id);return old&&(l.day!==old.day||l.slot!==old.slot||l.room!==old.room);});
-        const changedOffer=db.offers.find(o=>o.id===changed?.offer); undo.push({plan:previous,cohort:Core.isAfternoon(changedOffer)?'__afternoon__':(changedOffer?.cohort||'')});
+        const changedOffer=db.offers.find(o=>o.id===changed?.offer); undo.push({plan:previous,cohort:changed&&Core.lessonIsAfternoon(changedOffer,changed)?'__afternoon__':(changedOffer?.cohort||'')});
         if (undo.length > 30)
             undo.shift();
         render();
@@ -494,9 +494,12 @@ async function undoMove(cohort: string) {
     if(index<0){notice('Não há movimento dessa turma para desfazer.');return;}
     const n=structuredClone(db), current=n.plans.find(p=>p.id===planId);
     if(!current)return;
-    const ids=new Set(n.offers.filter(o=>cohort==='__afternoon__'?Core.isAfternoon(o):(!Core.isAfternoon(o)&&o.cohort===cohort)).map(o=>o.id));
+    const belongs = (lesson: Lesson) => {
+        const offer=n.offers.find(o=>o.id===lesson.offer);
+        return Core.lessonIsAfternoon(offer,lesson) ? cohort==='__afternoon__' : offer?.cohort===cohort;
+    };
     const previous=undo[index].plan;
-    current.lessons=current.lessons.filter(l=>!ids.has(l.offer)).concat(previous.lessons.filter(l=>ids.has(l.offer)));
+    current.lessons=current.lessons.filter(l=>!belongs(l)).concat(previous.lessons.filter(belongs));
     const priorIssues=new Set(Core.hardIssues(db,plan()!.lessons));
     if(Core.hardIssues(n,current.lessons).some(issue=>!priorIssues.has(issue))){
        notice('Desfazer criaria novos conflitos na grade.',true);return;
@@ -792,7 +795,7 @@ function renderList() {
                     ? '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(Core.offerTeacherLabel(db,x))+'</strong></div><div><span>SALA</span><strong>'+esc(x.room === null ? 'Sem sala definida' : x.room ? name('rooms',x.room) : 'Automática')+'</strong></div></div>'+
                       chips([x.load+' aulas semanais','Vespertina (13:00–18:20)'])
                     : '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(Core.offerTeacherLabel(db,x))+'</strong></div><div><span>TURMA</span><strong>'+esc(name('cohorts',x.cohort))+'</strong></div></div>'+
-                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),...(x.room === null ? ['Sem sala definida'] : x.room ? [name('rooms',x.room)] : []),x.load+' aulas semanais',...(x.practiceLoad?[Core.offerLoads(x).normal+' normais',x.practiceLoad+' práticas',...(x.splitPractice?['Turma dividida']:[]),...(x.practiceRoom === null ? ['Sem laboratório definido'] : x.practiceRoom ? [name('rooms',x.practiceRoom)] : [])]:[]),'Matutina (07:30–12:40)']);}
+                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),...(x.room === null ? ['Sem sala definida'] : x.room ? [name('rooms',x.room)] : []),x.load+' aulas semanais',...(x.practiceLoad?[Core.offerLoads(x).normal+' normais',x.practiceLoad+' práticas',...(x.practiceAfternoon?['Práticas à tarde']:[]),...(x.splitPractice?['Turma dividida']:[]),...(x.practiceRoom === null ? ['Sem laboratório definido'] : x.practiceRoom ? [name('rooms',x.practiceRoom)] : [])]:[]),'Matutina (07:30–12:40)']);}
             else if('available' in x){subtitle='Professor · '+period;badge='<span class="record-chip chip-ok">'+x.available.filter(Boolean).length+' horários</span>';
                 const subjects=[...new Set(db.offers.filter(o=>Core.offerTeachers(o).includes(x.id)&&o.period===period).map(o=>name('subjects',o.subject)))];
                 body='<div class="record-card-label">DISCIPLINAS MINISTRADAS</div>'+(subjects.length?chips(subjects):'<p class="muted">Sem ofertas neste período.</p>')+
@@ -897,6 +900,7 @@ function edit(id: string | null) {
             + `<label class="offer-check" id="offer-practice-toggle"><input type="checkbox" name="hasPractice" id="offer-has-practice" ${x.practiceLoad?'checked':''}> Possui aulas práticas</label>
               <div id="offer-practice-fields"><label>Aulas práticas semanais (50 minutos)<input name="practiceLoad" type="number" min="1" max="30" step="1" value="${esc(x.practiceLoad||2)}"></label>
               <label class="offer-check"><input type="checkbox" name="splitPractice" ${x.splitPractice?'checked':''}> Dividir turma em duas partes</label>
+              <label class="offer-check"><input type="checkbox" name="practiceAfternoon" ${x.practiceAfternoon?'checked':''}> Forçar aulas práticas à tarde</label>
               ${offerChoice('practiceRoom', 'Laboratório', [{id:'',name:'Automático'},{id:'@none',name:'Sem laboratório definido'},...roomItems], x.practiceRoom === null ? '@none' : x.practiceRoom || '', false)}
               <p class="muted">Conte todos os períodos ministrados pelo professor, inclusive as repetições para a outra metade.</p></div>
               <p id="offer-load-total" role="status"></p>`
@@ -1012,9 +1016,9 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
         $('#error').textContent='Informe quantidades inteiras válidas de aulas normais e práticas.';return;
     }
     x.load=normal+practical;
-    if(practical){x.practiceLoad=practical;x.splitPractice=f.has('splitPractice');x.practiceRoom=f.get('practiceRoom') === '@none' ? null : String(f.get('practiceRoom')||'');}
+    if(practical){x.practiceLoad=practical;x.splitPractice=f.has('splitPractice');x.practiceAfternoon=f.has('practiceAfternoon');x.practiceRoom=f.get('practiceRoom') === '@none' ? null : String(f.get('practiceRoom')||'');}
     x.period = old?.period || period;
-    if(old && (old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || (old.practiceRoom === undefined ? '' : old.practiceRoom)!==(x.practiceRoom === undefined ? '' : x.practiceRoom) || (old.room === undefined ? '' : old.room)!==x.room || !!old.afternoon!==!!x.afternoon)){
+    if(old && (old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || !!old.practiceAfternoon!==!!x.practiceAfternoon || (old.practiceRoom === undefined ? '' : old.practiceRoom)!==(x.practiceRoom === undefined ? '' : x.practiceRoom) || (old.room === undefined ? '' : old.room)!==x.room || !!old.afternoon!==!!x.afternoon)){
         const affected=n.plans.filter(p=>p.lessons.some(l=>l.offer===x.id));
         if(affected.length){
           const before=Core.offerLoads(old),after=Core.offerLoads(x);
@@ -1023,7 +1027,7 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
             return ls.filter(l=>Core.lessonKind(l)==='normal').reduce((n,l)=>n+l.length,0)!==after.normal||
               ls.filter(l=>Core.lessonKind(l)==='practice').reduce((n,l)=>n+l.length,0)!==after.practice;
           }).length;
-          const message='Antes: '+before.normal+' normais e '+before.practice+' práticas. Depois: '+after.normal+' normais e '+after.practice+' práticas. '+affected.length+' alternativa(s) afetada(s); '+divergent+' com carga divergente. As aulas e cadeados serão preservados. Revise os conflitos, as sessões e as pendências antes de usar ou regenerar as grades.';
+          const message='Antes: '+before.normal+' normais e '+before.practice+' práticas. Depois: '+after.normal+' normais e '+after.practice+' práticas. '+affected.length+' alternativa(s) afetada(s); '+divergent+' com carga divergente.'+(!!old.practiceAfternoon!==!!x.practiceAfternoon?' Regenere a grade para aplicar o novo turno das práticas.':'')+' As aulas e cadeados serão preservados. Revise os conflitos, as sessões e as pendências antes de usar ou regenerar as grades.';
           if(!await confirmInApp('Alterar oferta com grades existentes',message,'Salvar oferta'))return;
         }
     }
@@ -1251,7 +1255,7 @@ function openRoomEditor(id: string) {
         if (Core.signature(previous) === Core.signature(result.plan)) { dialog.close(); return; }
         committing = true; cancel.disabled = true; submit.disabled = true; select.disabled = true;
         const n = structuredClone(db); n.plans = n.plans.map(p => p.id === selectedPlan ? result.plan : p);
-        try { await save(n,'Antes de alterar sala'); const editedOffer=db.offers.find(o=>o.id===lesson.offer); undo.push({plan:previous,cohort:Core.isAfternoon(editedOffer)?'__afternoon__':(editedOffer?.cohort||'')}); if(undo.length>30)undo.shift(); dialog.close(); render(); notice('Sala alterada. O horário e a turma foram mantidos.'); }
+        try { await save(n,'Antes de alterar sala'); const editedOffer=db.offers.find(o=>o.id===lesson.offer); undo.push({plan:previous,cohort:Core.lessonIsAfternoon(editedOffer,lesson)?'__afternoon__':(editedOffer?.cohort||'')}); if(undo.length>30)undo.shift(); dialog.close(); render(); notice('Sala alterada. O horário e a turma foram mantidos.'); }
         catch (error) { status.textContent = explainError(error, 'Quadro de horários — alteração da sala'); status.className='bad'; committing=false; cancel.disabled=false; submit.disabled=false; select.disabled=false; }
     };
     preview(); dialog.showModal(); select.focus();

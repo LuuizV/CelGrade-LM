@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice, splitSessionsDisjoint, splitPracticesAreAdjacent,
+import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice,
     roomLabel, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -17,7 +17,8 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
         const lesson = plan.lessons.find(x => x.id === lock.id);
         if (!lesson || !lesson.locked || lesson.offer !== lock.offer || lesson.room !== lock.room ||
             lesson.day !== lock.day || lesson.slot !== lock.slot || lesson.length !== lock.length ||
-            lessonKind(lesson) !== lessonKind(lock) || lesson.practiceSession !== lock.practiceSession)
+            lessonKind(lesson) !== lessonKind(lock) || lesson.practiceSession !== lock.practiceSession ||
+            !!lesson.practiceAfternoon !== !!lock.practiceAfternoon)
             throw Error('O motor não preservou uma aula fixada.');
     }
     for (const lesson of plan.lessons) {
@@ -30,9 +31,7 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
         if (lessonKind(lesson) === 'practice' && Boolean(lesson.practiceSession) !== Boolean(offer.splitPractice))
             throw Error('A grade não identifica corretamente as sessões práticas.');
     }
-    if (!splitSessionsDisjoint(db.offers, plan.lessons)) throw Error('Duas práticas ocupam o mesmo subgrupo no mesmo horário.');
-    if (!splitPracticesAreAdjacent(db.offers,plan.lessons))
-        throw Error('O motor devolveu práticas divididas com sessões não adjacentes.');
+
 }
 
 export function setupSolver(win: BrowserWindow, read: () => DB, directory: string) {
@@ -68,15 +67,18 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
                 throw Error('Aulas fixadas excedem a carga cadastrada.');
         }
         for (const teacher of db.teachers) for (const afternoon of [false, true]) {
-            const load = offers.filter(o => o.teacher === teacher.id && isAfternoon(o) === afternoon)
-                .reduce((sum, o) => sum + o.load, 0);
+            const load = offers.filter(o => o.teacher === teacher.id).reduce((sum, o) => {
+                const loads = offerLoads(o);
+                return sum + (partIsAfternoon(o, 'normal') === afternoon ? loads.normal : 0)
+                    + (partIsAfternoon(o, 'practice') === afternoon ? loads.practice : 0);
+            }, 0);
             const available = (afternoon ? teacherAfternoonAvailable(teacher) : teacher.available).filter(Boolean).length;
             if (load > available)
                 throw Error(teacher.name + ' precisa de ' + load + ' períodos no turno ' +
                     (afternoon ? 'vespertino' : 'matutino') + ' e tem ' + available + ' disponíveis.');
         }
         for (const room of db.rooms) {
-            const practice = offers.filter(o => o.practiceRoom === room.id);
+            const practice = offers.filter(o => o.practiceRoom === room.id && !partIsAfternoon(o, 'practice'));
             const load = practice.reduce((sum, o) => sum + offerLoads(o).practice, 0);
             const available = room.available.filter(Boolean).length;
             if (load > available)

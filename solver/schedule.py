@@ -26,36 +26,38 @@ def build(data):
     occupancy = defaultdict(list)
     assignments = {}
     preferences = []
-    split_blocks = defaultdict(list)
+    block_phase = {}
 
     def place(o, lesson, v):
-        shift = int(bool(o.get("afternoon")))
+        shift = int(bool(o.get("afternoon") or lesson.get("practiceAfternoon")))
         session = lesson.get("practiceSession")
         kind = lesson.get("kind", "normal")
         start = lesson["day"] * 6 + lesson["slot"]
         if session is not None:
-            split_blocks[o["id"], session, lesson["length"], start].append(v)
+            key = (shift, o["cohort"], start // 2)
+            if key not in block_phase:
+                block_phase[key] = model.new_bool_var("")
+            model.add(block_phase[key] == session - 1).only_enforce_if(v)
         for s in range(start, start + lesson["length"]):
             resources["teacher", shift, o["teacher"], s].append(v)
             if lesson["room"]:
                 resources["room", shift, lesson["room"], s].append(v)
             occupancy[o["id"], kind, session, shift * 30 + s].append(v)
             if o.get("cohort"):
-                if session and not shift:
-                    resources["subgroup", o["cohort"], session, s].append(v)
                 groups[shift, o["cohort"], s].append((v, session, o["subject"]))
 
     for lesson in fixed:
         place(offers[lesson["offer"]], lesson, model.new_constant(1))
     for oid, o in offers.items():
-        shift = int(bool(o.get("afternoon")))
         teacher = teachers[o["teacher"]]
-        available = teacher.get("afternoonAvailable", [1] * 30) if shift else teacher["available"]
         practice = o.get("practiceLoad", 0)
         tasks = [("normal", None, o["load"] - practice, o.get("room", ""))]
         sessions = (1, 2) if o.get("splitPractice") else (None,)
         tasks.extend(("practice", s, practice // len(sessions), o.get("practiceRoom", "")) for s in sessions)
         for kind, session, load, required in tasks:
+            practice_afternoon = kind == "practice" and o.get("practiceAfternoon", False)
+            shift = int(bool(o.get("afternoon") or practice_afternoon))
+            available = teacher.get("afternoonAvailable", [1] * 30) if shift else teacher["available"]
             remaining = load - sum(
                 l["length"] for l in fixed
                 if l["offer"] == oid and l.get("kind", "normal") == kind and l.get("practiceSession") == session
@@ -87,6 +89,8 @@ def build(data):
                         lesson = dict(offer=oid, day=start // 6, slot=start % 6, length=length, room=rid, locked=False)
                         if kind == "practice":
                             lesson["kind"] = kind
+                        if practice_afternoon:
+                            lesson["practiceAfternoon"] = True
                         if session is not None:
                             lesson["practiceSession"] = session
                         assignments[key] = (v, lesson)
@@ -96,39 +100,30 @@ def build(data):
                             preferences.append(length * v)
                 model.add(sum(choices) == count)
 
-    pairs = defaultdict(list)
-    for key in split_blocks:
-        oid, session, length, start = key
-        if session != 1:
-            continue
-        for other in (start - length, start + length):
-            earlier, later = sorted((start, other))
-            counterpart = (oid, 2, length, other)
-            if counterpart not in split_blocks or earlier // 6 != later // 6:
-                continue
-            if earlier % 6 < 2 <= later % 6 or (length == 1 and earlier % 2):
-                continue
-            paired = model.new_bool_var("")
-            pairs[key].append(paired)
-            pairs[counterpart].append(paired)
-    for key, blocks in split_blocks.items():
-        model.add(sum(blocks) == sum(pairs[key]))
-
     for values in resources.values():
         model.add_at_most_one(values)
-    for (shift, _, _), items in groups.items():
-        model.add(sum((1 if session and not shift else 2) * v for v, session, _ in items) <= 2)
+    for items in groups.values():
+        model.add(sum((1 if session else 2) * v for v, session, _ in items) <= 2)
         by_subject = defaultdict(list)
         for v, session, subject in items:
-            if session and not shift:
+            if session:
                 by_subject[subject].append(v)
         for values in by_subject.values():
             model.add_at_most_one(values)
-    return model, assignments, offers, occupancy, groups, preferences
+    simultaneous = []
+    for items in groups.values():
+        split = [v for v, session, _ in items if session]
+        if len(split) < 2:
+            continue
+        paired = model.new_bool_var("")
+        model.add(sum(split) == 2).only_enforce_if(paired)
+        model.add(sum(split) < 2).only_enforce_if(paired.Not())
+        simultaneous.append(paired)
+    return model, assignments, offers, occupancy, groups, preferences, simultaneous
 
 
 def add_objective(problem, data):
-    model, assignments, offers, occupancy, groups, preferences = problem
+    model, assignments, offers, occupancy, groups, preferences, simultaneous = problem
     attended, fulfilled = [], []
     occupancy_flags = {}
     by_subject = defaultdict(list)
@@ -192,9 +187,11 @@ def add_objective(problem, data):
                 gaps.append(gap)
     total_load = sum(o["load"] for o in offers.values())
     gap_weight = total_load + 1
-    subject_weight = gap_weight * (len(gaps) + 1)
+    practice_weight = gap_weight * (len(gaps) + 1)
+    subject_weight = practice_weight * (len(simultaneous) + 1)
     graduate_weight = subject_weight * (len(fulfilled) + 1)
     model.maximize(graduate_weight * sum(attended) + subject_weight * sum(fulfilled)
+                   + practice_weight * sum(simultaneous)
                    + gap_weight * (len(gaps) - sum(gaps))
                    + sum(preferences))
     return attended, graduate_weight
@@ -223,6 +220,7 @@ def run(data):
     if first is None:
         emit(status="invalid_fixed")
         return
+    first[0].maximize(sum(first[-1]))
     solver, status = solve(first, 7, seed)
     if status not in feasible:
         emit(status={cp_model.INFEASIBLE: "infeasible", cp_model.UNKNOWN: "timeout"}.get(status, "error"))

@@ -274,14 +274,16 @@ test('práticas: cadastro mostra total, confirma mudanças e mantém identificad
  $('input[name="load"]').value='0';$('input[name="practiceLoad"]').value='4';
  $('input[name="practiceLoad"]').dispatchEvent(new w.Event('input'));
  assert($('#offer-load-total').textContent.includes('4'));
- $('input[name="splitPractice"]').checked=true;$('select[name="practiceRoom"]').value='r2';
+ $('input[name="splitPractice"]').checked=true;
+ $('input[name="practiceAfternoon"]').click();
+ $('select[name="practiceRoom"]').value='r2';
  const before=store.read();
  $('#form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
  $('.cel-confirm [data-choice="cancel"]').click();await tick();assert.deepEqual(store.read(),before);
  $('#form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
  $('.cel-confirm [data-choice="yes"]').click();await tick();
  const after=store.read(),o=after.offers.find(x=>x.id==='o1');
- assert.equal(o.load,4);assert.equal(o.practiceLoad,4);assert(o.splitPractice);assert.equal(o.practiceRoom,'r2');
+ assert.equal(o.load,4);assert.equal(o.practiceLoad,4);assert(o.splitPractice);assert(o.practiceAfternoon);assert.equal(o.practiceRoom,'r2');
  assert.deepEqual(after.plans,before.plans);
  }finally{await a.close();}
 });

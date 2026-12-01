@@ -2,6 +2,14 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.4.0 — Práticas por bloco e turno
+
+### Adicionado
+- Opção para forçar somente as aulas práticas no turno vespertino.
+
+### Corrigido
+- P1 e P2 ficam em blocos duplos diferentes. Práticas simultâneas da mesma turma usam a mesma identificação de sessão.
+
 ## 1.3.0 — Rodízio de práticas e revisão das ofertas
 
 - Práticas simultâneas da mesma turma usam subgrupos complementares e preservam a adjacência.

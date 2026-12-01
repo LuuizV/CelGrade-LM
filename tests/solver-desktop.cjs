@@ -35,6 +35,9 @@ async function run() {
         second.practiceLoad = 4;
         second.splitPractice = true;
         second.practiceRoom = null;
+        first.practiceAfternoon = second.practiceAfternoon = true;
+        for (const teacher of db.teachers)
+            teacher.afternoonAvailable = Array.from({length:30}, (_, slot) => Number(slot < 4));
         first.room = null;
         second.room = db.rooms[1].id;
         const base = Core.generate(db, period, undefined, 42);
@@ -93,6 +96,13 @@ async function run() {
         if (!file) {
             assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[0].id && Core.lessonKind(l) === 'normal').every(l => l.room === '')));
             assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[1].id && Core.lessonKind(l) === 'practice').every(l => l.room === '')));
+            for (const plan of generated) {
+                const labs = plan.lessons.filter(l => Core.lessonKind(l) === 'practice');
+                assert(labs.every(l => l.practiceAfternoon));
+                const blocks = [0,2].map(slot => labs.filter(l => l.day === 0 && l.slot === slot));
+                assert(blocks.every(ls => ls.length === 2 && ls[0].practiceSession === ls[1].practiceSession));
+                assert.notEqual(blocks[0][0].practiceSession, blocks[1][0].practiceSession);
+            }
         }
         if (process.env.CELGRADE_TEST_PDF) {
             const pdf = await win.webContents.printToPDF({landscape:true, printBackground:true, pageSize:'A4', preferCSSPageSize:true});

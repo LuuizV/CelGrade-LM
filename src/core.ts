@@ -63,6 +63,7 @@ export type Offer = {
   practiceLoad?: number;
   splitPractice?: boolean;
   practiceRoom?: string | null;
+  practiceAfternoon?: boolean;
   /** Quando true, a oferta pertence à grade vespertina (13:00–18:20). Ausente ou false = matutina. */
   afternoon?: boolean;
   /** Sala selecionada para a oferta vespertina. */
@@ -86,6 +87,7 @@ export type Lesson = {
   kind?: 'normal' | 'practice';
   /** Identificador da repetição prática dentro de uma oferta, sem associação a alunos. */
   practiceSession?: 1 | 2;
+  practiceAfternoon?: boolean;
 };
 export function offerTeachers(o: Offer): string[] {
   return o.secondTeacher ? [o.teacher, o.secondTeacher] : [o.teacher];
@@ -111,34 +113,21 @@ export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
       issues.push((offer ? title(offer) : 'Oferta') + ': há uma aula avulsa fixada. Retire o cadeado antes de gerar.');
     }
   }
-  if (!splitSessionsDisjoint(offers, fixed)) issues.push('Duas práticas fixadas ocupam o mesmo subgrupo no mesmo horário. Desbloqueie uma delas.');
   if (issues.length) throw Error('A geração exige blocos de dois períodos.\n' + [...new Set(issues)].join('\n'));
 }
-export function splitSessionsDisjoint(offers: Offer[], lessons: Lesson[]): boolean {
-  const occupied = new Set<string>();
-  for (const lesson of lessons) {
-    const offer = offers.find(o => o.id === lesson.offer);
-    if (!offer || !lesson.practiceSession || !isSplitPractice(offer, lesson)) continue;
-    for (let i = 0; i < lesson.length; i++) {
-      const key = JSON.stringify([offer.cohort, lesson.day, lesson.slot + i, lesson.practiceSession]);
-      if (occupied.has(key)) return false;
-      occupied.add(key);
-    }
-  }
-  return true;
+export function practiceBlock(lesson: Pick<Lesson, 'slot'>): number {
+  return Math.floor(lesson.slot / 2);
 }
-export function splitPracticesAreAdjacent(offers: Offer[], lessons: Lesson[]): boolean {
-  for (const offer of offers.filter(o => o.splitPractice)) {
-    const blocks = lessons.filter(l => l.offer === offer.id && lessonKind(l) === 'practice')
-      .sort((a,b) => a.day - b.day || a.slot - b.slot);
-    for (let i = 0; i < blocks.length; i += 2) {
-      const a = blocks[i], b = blocks[i + 1];
-      if (!b || !a.practiceSession || !b.practiceSession || a.practiceSession === b.practiceSession ||
-          a.day !== b.day || a.length !== b.length || a.slot + a.length !== b.slot ||
-          (a.slot < 2 && b.slot >= 2) || (a.length === 1 && a.slot % 2 !== 0)) return false;
-    }
-  }
-  return true;
+export function partIsAfternoon(offer: Offer, kind: 'normal' | 'practice'): boolean {
+  return isAfternoon(offer) || (kind === 'practice' && offer.practiceAfternoon === true);
+}
+export function lessonIsAfternoon(offer: Offer | undefined, lesson: Lesson): boolean {
+  return isAfternoon(offer) || (lessonKind(lesson) === 'practice' && lesson.practiceAfternoon === true);
+}
+function splitBlockConflict(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean {
+  return a.cohort === b.cohort && isSplitPractice(a, la) && isSplitPractice(b, lb) &&
+    !!la.practiceSession && !!lb.practiceSession && la.practiceSession !== lb.practiceSession &&
+    la.day === lb.day && practiceBlock(la) === practiceBlock(lb);
 }
 export function offerLocation(o: Offer, kind: 'normal' | 'practice'): string | null | undefined {
   return kind === 'practice' ? o.practiceRoom : o.room;
@@ -147,12 +136,13 @@ export function lessonKind(l: Lesson): 'normal' | 'practice' {
   return l.kind === 'practice' ? 'practice' : 'normal';
 }
 export function isSplitPractice(o: Offer, l: Lesson): boolean {
-  return !isAfternoon(o) && o.splitPractice === true && lessonKind(l) === 'practice';
+  return o.splitPractice === true && lessonKind(l) === 'practice';
 }
 export function canShareCohort(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean {
   return a.cohort === b.cohort && a.subject !== b.subject &&
     a.teacher !== b.teacher && (!la.room || !lb.room || la.room !== lb.room) &&
-    isSplitPractice(a, la) && isSplitPractice(b, lb);
+    isSplitPractice(a, la) && isSplitPractice(b, lb) &&
+    !!la.practiceSession && la.practiceSession === lb.practiceSession;
 }
 export type Plan = {
   id: string;
@@ -383,22 +373,30 @@ export function validate(d: DB) {
       validationError(local,'Divisão de turma','Marcação inválida.', 'Marque ou desmarque a divisão.');
     if (o.splitPractice && (practical === 0 || practical % 2 !== 0))
       validationError(local,'Divisão de turma','A carga prática dividida deve ser positiva e par.', 'Informe cargas iguais para as duas metades.');
+    if (o.practiceAfternoon !== undefined && (typeof o.practiceAfternoon !== 'boolean' ||
+        (o.practiceAfternoon && (!practical || afternoon))))
+      validationError(local,'Práticas à tarde','A opção exige uma oferta de turma com aulas práticas.', 'Revise o turno e a carga prática.');
     if (afternoon && (practical || o.splitPractice || o.practiceRoom))
       validationError(local,'Turno','Aulas práticas são configuradas apenas pela manhã.', 'Desmarque as opções práticas.');
     if (o.practiceRoom != null && (typeof o.practiceRoom !== 'string' || (o.practiceRoom && !has('rooms',o.practiceRoom))))
       validationError(local,'Laboratório','O laboratório não está cadastrado.', 'Selecione uma sala cadastrada.');
   }
-  for (const c of d.cohorts) for (const p of d.periods) {
+  for (const c of d.cohorts) for (const p of d.periods) for (const afternoon of [false, true]) {
     const offers = d.offers.filter(o => o.cohort === c.id && o.period === p && !isAfternoon(o));
-    const split = offers.filter(o => o.splitPractice).reduce((n,o) => n + offerLoads(o).practice,0);
-    const largest = Math.max(0,...offers.filter(o => o.splitPractice).map(o => offerLoads(o).practice));
-    const total = offers.reduce((n,o) => n + o.load,0) - split + Math.max(largest,Math.ceil(split / 2));
+    const practical = offers.filter(o => partIsAfternoon(o, 'practice') === afternoon);
+    const splitLoads = practical.filter(o => o.splitPractice).map(o => offerLoads(o).practice);
+    const split = splitLoads.reduce((n, load) => n + load, 0);
+    const largest = Math.max(0, ...splitLoads);
+    const normal = afternoon ? 0 : offers.reduce((n, o) => n + offerLoads(o).normal, 0);
+    const total = normal + practical.reduce((n, o) => n + offerLoads(o).practice, 0)
+      - split + Math.max(largest, Math.ceil(split / 2));
     if (total > 30)
-      validationError('Turmas / etapas — ' + c.name + ' · ' + p, 'Aulas semanais de 50 minutos', 'A turma tem ' + total + ' aulas por semana. O limite é 30.', 'Reduza a carga de uma das ofertas dessa turma até o total ser no máximo 30.');
+      validationError('Turmas / etapas — ' + c.name + ' · ' + p, 'Aulas semanais de 50 minutos', 'A turma tem ' + total + ' aulas por semana ' + (afternoon ? 'à tarde' : 'pela manhã') + '. O limite é 30.', 'Reduza a carga de uma das ofertas dessa turma até o total ser no máximo 30.');
   }
   for (const r of d.rooms) for (const p of d.periods) {
-    const offers = d.offers.filter(o => isAfternoon(o) && o.room === r.id && o.period === p);
-    const total = offers.reduce((n, o) => n + o.load, 0);
+    const total = d.offers.filter(o => o.period === p).reduce((n, o) => n +
+      (isAfternoon(o) && o.room === r.id ? offerLoads(o).normal : 0) +
+      (o.practiceAfternoon && o.practiceRoom === r.id ? offerLoads(o).practice : 0), 0);
     if (total > 30)
       validationError('Salas — ' + roomLabel(r) + ' · ' + p, 'Aulas semanais de 50 minutos', 'A sala tem ' + total + ' aulas vespertinas por semana. O limite é 30.', 'Distribua parte das ofertas vespertinas em outra sala ou reduza a carga.');
   }
@@ -446,6 +444,8 @@ export function validate(d: DB) {
         validationError(row,'Tipo de aula','Tipo de aula inválido.', 'Selecione normal ou prática.');
       if (l.practiceSession !== undefined && (lessonKind(l)!=='practice' || (l.practiceSession!==1 && l.practiceSession!==2)))
         validationError(row,'Sessão prática','Identificador de sessão inválido.', 'Restaure um backup consistente.');
+      if (l.practiceAfternoon !== undefined && (typeof l.practiceAfternoon !== 'boolean' || lessonKind(l) !== 'practice'))
+        validationError(row,'Turno da prática','Identificador de turno inválido.', 'Restaure um backup consistente.');
       if (typeof l.locked !== 'boolean')
         validationError(row,'Bloco fixo','O cadeado da aula está com um valor incorreto.', 'Restaure uma grade válida ou recrie a aula.');
     }
@@ -467,9 +467,9 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     }
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
       issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': aula dupla fora de um bloco permitido.');
-    const afternoon = isAfternoon(o);
-    if (afternoon && lessonKind(a)==='practice' && (!focus || focus.has(a.id)))
-      issues.add('Aula prática fora do turno matutino.');
+    const afternoon = lessonIsAfternoon(o, a);
+    if (lessonKind(a) === 'practice' && (isAfternoon(o) || afternoon !== partIsAfternoon(o, 'practice')) && (!focus || focus.has(a.id)))
+      issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) + ': prática fora do turno configurado. Regenere a grade.');
     const teacherAvail = afternoon ? teacherAfternoonAvailable(t) : t.available;
     for (let k = 0; k < a.length && (!focus || focus.has(a.id)); k++) {
       // Salas são sempre consideradas disponíveis no turno vespertino.
@@ -480,8 +480,11 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     }
     for (let j = 0; j < i; j++) {
       const b = lessons[j], ob = d.offers.find(x => x.id === b.offer);
-      if (!ob || isAfternoon(o) !== isAfternoon(ob) || !overlap(a, b) || (focus && !focus.has(a.id) && !focus.has(b.id)))
+      if (!ob || afternoon !== lessonIsAfternoon(ob, b) || (focus && !focus.has(a.id) && !focus.has(b.id)))
         continue;
+      if (splitBlockConflict(o, a, ob, b))
+        issues.add('Práticas P1 e P2 da mesma turma precisam ficar em blocos duplos diferentes.');
+      if (!overlap(a, b)) continue;
       if (r && a.room === b.room)
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': a sala ' + roomLabel(r) + ' já está ocupada por ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
       if (o.teacher === ob.teacher)
@@ -493,9 +496,9 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
   const bySlot = new Map<string, Lesson[]>();
   for (const l of lessons) {
     const o = d.offers.find(x => x.id === l.offer);
-    if (!o?.cohort || isAfternoon(o)) continue;
+    if (!o?.cohort) continue;
     for (let k = 0; k < l.length; k++) {
-      const key = [o.cohort,l.day,l.slot+k].join(':');
+      const key = [o.cohort,lessonIsAfternoon(o,l),l.day,l.slot+k].join(':');
       const group = bySlot.get(key) ?? [];
       group.push(l); bySlot.set(key,group);
       if (group.length > 2 && (!focus || group.some(x => focus.has(x.id))))
@@ -540,7 +543,7 @@ function attendanceOptions(o: Offer, lessons: Lesson[]) {
   const practical = lessons.filter(l=>lessonKind(l)==='practice');
   const count = (ls:Lesson[])=>ls.reduce((n,l)=>n+l.length,0);
   const expected=offerLoads(o);
-  const choice=(ls:Lesson[])=>({id:o.id,mask:ls.reduce((m,l)=>m|lessonMask60(l,isAfternoon(o)),0n),lessonIds:ls.map(l=>l.id)});
+  const choice=(ls:Lesson[])=>({id:o.id,mask:ls.reduce((m,l)=>m|lessonMask60(l,lessonIsAfternoon(o,l)),0n),lessonIds:ls.map(l=>l.id)});
   if(count(normal)!==expected.normal || count(practical)!==expected.practice)
     return {choices:[] as ReturnType<typeof choice>[],review:false};
   if(!o.splitPractice) return {choices:[choice(lessons)],review:false};
@@ -611,9 +614,8 @@ export function graduateChanges(d: DB, before: Plan, after: Plan): string[] {
         const target=after.lessons.filter(l=>l.offer===offer.id);
         if(target.reduce((n,l)=>n+l.length,0)!==offer.load)continue;
         for(const selectedOffer of selected){
-          if(isAfternoon(offer)!==isAfternoon(selectedOffer))continue;
           for(const a of target)for(const b of after.lessons.filter(l=>l.offer===selectedOffer.id)){
-            if(a.day!==b.day||a.slot>=b.slot+b.length||b.slot>=a.slot+a.length)continue;
+            if(lessonIsAfternoon(offer,a)!==lessonIsAfternoon(selectedOffer,b)||!overlap(a,b))continue;
             const cohort=selectedOffer.cohort?d.cohorts.find(c=>c.id===selectedOffer.cohort):undefined;
             const suffix=cohort?' ('+cohort.stage+'º semestre)':isAfternoon(selectedOffer)?' (Vespertina)':'';
             found.add((d.subjects.find(s=>s.id===selectedOffer.subject)?.name||selectedOffer.subject)+suffix);
@@ -634,7 +636,7 @@ export function cohortGaps(d: DB, p: Plan): {cohort:string; day:number; slot:num
   for (const cohort of d.cohorts) for (const afternoon of [false, true]) for(let day=0;day<5;day++) {
     const slots=new Set(p.lessons.filter(l=>{
       const offer=d.offers.find(o=>o.id===l.offer);
-      return l.day===day&&offer?.cohort===cohort.id&&isAfternoon(offer)===afternoon;
+      return l.day===day&&offer?.cohort===cohort.id&&lessonIsAfternoon(offer,l)===afternoon;
     }).flatMap(l=>Array.from({length:l.length},(_,i)=>l.slot+i)));
     if(!slots.size)continue;
     const min=Math.min(...slots),max=Math.max(...slots);
@@ -656,7 +658,7 @@ export function quality(d: DB, p: Plan) {
     const ls = p.lessons.filter(l => d.offers.find(o => o.id === l.offer)?.cohort === c.id);
     roomChanges += ls.filter(l => c.room && l.room && l.room !== c.room).reduce((n, l) => n + l.length, 0);
     for (const afternoon of [false, true]) {
-      const shiftLs = ls.filter(l => isAfternoon(d.offers.find(o => o.id === l.offer)) === afternoon);
+      const shiftLs = ls.filter(l => lessonIsAfternoon(d.offers.find(o => o.id === l.offer), l) === afternoon);
       for (let day = 0; day < 5; day++) {
         const slots = shiftLs.filter(l => l.day === day).flatMap(l => Array.from({ length: l.length }, (_, k) => l.slot + k));
         if (slots.length)
@@ -676,11 +678,11 @@ export function move(d: DB, p: Plan, id: string, day: number, slot: number, room
   if (source.locked)
     return { plan: next, red: ['Destrave a aula antes de mover'], yellow: [] };
   const offer = d.offers.find(o => o.id === source.offer)!;
-  const sourceAfternoon = isAfternoon(offer);
+  const sourceAfternoon = lessonIsAfternoon(offer,source);
   const targets = next.lessons.filter(l => {
     if (l.id === id) return false;
     const otherOffer = d.offers.find(o => o.id === l.offer);
-    if (!otherOffer || isAfternoon(otherOffer) !== sourceAfternoon) return false;
+    if (!otherOffer || lessonIsAfternoon(otherOffer,l) !== sourceAfternoon) return false;
     if (l.day !== day || slot < l.slot || slot >= l.slot + l.length) return false;
     if (sourceAfternoon) return !!room && l.room === room;
     return otherOffer.cohort === offer.cohort && !canShareCohort(offer,{...source,room},otherOffer,l);
@@ -743,20 +745,20 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   const invalid = hardIssues(d, fixed);
   if (invalid.length)
     throw Error('Aulas fixas inválidas: ' + invalid.join('; '));
+  const parts = offers.flatMap(o => (['normal', 'practice'] as const).map(kind => ({
+    offer: o, load: offerLoads(o)[kind], afternoon: partIsAfternoon(o,kind), room: offerLocation(o,kind)
+  })));
   for (const shift of [0, 1] as const) {
-    const shiftOffers = offers.filter(o => (isAfternoon(o) ? 1 : 0) === shift);
-    if (!shiftOffers.length) continue;
+    const shiftParts = parts.filter(part => Number(part.afternoon) === shift);
     const shiftSuffix = shift ? ' no turno vespertino' : '';
     for (const teacher of d.teachers) {
-      const load = shiftOffers.filter(o => o.teacher === teacher.id).reduce((n, o) => n + o.load, 0);
+      const load = shiftParts.filter(part => part.offer.teacher === teacher.id).reduce((n, part) => n + part.load, 0);
       const free = bitCount(teacherFree[shift][ti.get(teacher.id)!]);
       if (load > free)
         throw Error(teacher.name + ' precisa de ' + load + ' aulas' + shiftSuffix + ', mas tem apenas ' + free + ' horários disponíveis.');
     }
-    const demand = shiftOffers.reduce((n, o) => {
-      const {normal,practice} = offerLoads(o);
-      return n + (o.room === null ? 0 : normal) + (o.practiceRoom === null ? 0 : practice);
-    }, 0), capacity = roomFree[shift].reduce((n, m) => n + bitCount(m), 0);
+    const demand = shiftParts.reduce((n, part) => n + (part.room === null ? 0 : part.load), 0);
+    const capacity = roomFree[shift].reduce((n, m) => n + bitCount(m), 0);
     if (demand > capacity)
       throw Error('As salas oferecem ' + capacity + ' horários' + shiftSuffix + '; a carga exige ' + demand + '.');
   }
@@ -778,22 +780,22 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     const tb = [d.teachers.map(() => 0), d.teachers.map(() => 0)];
     const rb = [d.rooms.map(() => 0), d.rooms.map(() => 0)];
     const cb = [d.cohorts.map(() => 0), d.cohorts.map(() => 0)];
-    const splitCounts = d.cohorts.map(() => Array<number>(30).fill(0));
-    const splitBusy = (cohort: number, mask: number, split: boolean) =>
-      splitCounts[cohort].some((count,slot) => (mask & (1 << slot)) !== 0 && count >= (split ? 2 : 1));
+    const splitCounts = [0, 1].map(() => d.cohorts.map(() => Array<number>(30).fill(0)));
+    const splitBusy = (shift: number, cohort: number, mask: number, split: boolean) =>
+      splitCounts[shift][cohort].some((count,slot) => (mask & (1 << slot)) !== 0 && count >= (split ? 2 : 1));
     const sc = d.subjects.map(() => Array<number>(60).fill(0));
     const lessons = structuredClone(fixed);
     for (const l of lessons) {
       const o = offers.find(o => o.id === l.offer);
       if (!o)
         throw Error('Oferta de aula fixa não encontrada.');
-      const sh = isAfternoon(o) ? 1 : 0;
+      const sh = lessonIsAfternoon(o,l) ? 1 : 0;
       const m = lessonBitMask(l);
       tb[sh][ti.get(o.teacher)!] |= m;
       if (l.room) rb[sh][ri.get(l.room)!] |= m;
       const cIdx = o.cohort ? ci.get(o.cohort) : undefined;
       if (cIdx !== undefined) {
-        if (isSplitPractice(o,l)) for (let k=0;k<l.length;k++) splitCounts[cIdx][l.day*6+l.slot+k]++;
+        if (isSplitPractice(o,l)) for (let k=0;k<l.length;k++) splitCounts[sh][cIdx][l.day*6+l.slot+k]++;
         else cb[sh][cIdx] |= m;
       }
       for (let k = 0; k < l.length; k++)
@@ -828,7 +830,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       let remaining=targetLoad-existing.filter(l=>!split||l.practiceSession===session).reduce((n,l)=>n+l.length,0);
       if (remaining < 0)
         throw Error('Aulas fixas excedem a carga de ' + d.subjects.find(s => s.id === o.subject)?.name);
-      const shift: 0 | 1 = isAfternoon(o) ? 1 : 0;
+      const shift: 0 | 1 = partIsAfternoon(o,kind) ? 1 : 0;
       const requestedRoom = offerLocation(o,kind);
       const fixedRoom = requestedRoom ? (ri.get(requestedRoom) ?? -1) : -1;
       const c = o.cohort ? (ci.get(o.cohort) ?? -1) : -1;
@@ -861,7 +863,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     const used = tasks.map(() => false);
     function search(left: number): boolean {
       if (!left)
-        return splitPracticesAreAdjacent(offers, lessons);
+        return true;
       if (++nodes > 150000 || Date.now() > deadline) {
         expired = true;
         return false;
@@ -877,11 +879,16 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           const busy = tb[task.shift][task.t] | (task.c >= 0 ? cb[task.shift][task.c] : 0);
           const valid = task.choices.filter(ch => {
             if (ch.mask & (busy | rb[task.shift][ch.room])) return false;
-            if (task.shift !== 0 || task.c < 0) return true;
-            if (splitBusy(task.c,ch.mask,task.split)) return false;
+            if (task.c < 0) return true;
+            if (splitBusy(task.shift,task.c,ch.mask,task.split)) return false;
             if (task.split && lessons.some(l => {
-              const o = offers.find(x=>x.id===l.offer);
-              return o && o.cohort===task.o.cohort && (o.subject===task.o.subject || l.practiceSession===task.session) && !isAfternoon(o) && (lessonBitMask(l)&ch.mask)!==0;
+              const o = offers.find(x => x.id === l.offer);
+              if (!o || o.cohort !== task.o.cohort || !isSplitPractice(o,l) ||
+                  Number(lessonIsAfternoon(o,l)) !== task.shift) return false;
+              const day = Math.floor(ch.start / 6), slot = ch.start % 6;
+              return (l.practiceSession && l.practiceSession !== task.session && l.day === day &&
+                  practiceBlock(l) === practiceBlock({slot})) ||
+                (o.subject === task.o.subject && (lessonBitMask(l) & ch.mask) !== 0);
             })) return false;
             return true;
           });
@@ -899,27 +906,26 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const scored = options.map(ch => { let conflict = 0; for (const [sub, weight] of related[task.s])
         for (let k = 0; k < task.length; k++)
           if (sc[sub][offset + ch.start + k])
-            conflict += weight; const adjacent = task.split && lessons.some(l => l.offer===task.o.id && lessonKind(l)==='practice' &&
-          l.day===Math.floor(ch.start/6) && (l.slot+l.length===ch.start%6 || ch.start%6+task.length===l.slot));
-        const shared = task.split && task.c >= 0 ? splitCounts[task.c].slice(ch.start,ch.start+task.length).filter(n=>n===1).length : 0;
-        return { ch, score: conflict * 8 + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - (adjacent ? 3 : 0) - shared * 4 }; }).sort((a, b) => a.score - b.score);
+            conflict += weight;
+        const shared = task.split && task.c >= 0 ? splitCounts[task.shift][task.c].slice(ch.start,ch.start+task.length).filter(n=>n===1).length : 0;
+        return { ch, score: conflict * 8 + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - shared * 4 }; }).sort((a, b) => a.score - b.score);
       used[best] = true;
       for (const { ch } of scored) {
         tb[task.shift][task.t] |= ch.mask;
         if (task.c >= 0) {
-          if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.c][ch.start+k]++;
+          if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.shift][task.c][ch.start+k]++;
           else cb[task.shift][task.c] |= ch.mask;
         }
         if (ch.room !== withoutRoom) rb[task.shift][ch.room] |= ch.mask;
         for (let k = 0; k < task.length; k++)
           sc[task.s][offset + ch.start + k]++;
-        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room]?.id ?? '', locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const, ...(task.session?{practiceSession:task.session}:{})} : {}) });
+        lessons.push({ id: uid(), offer: task.o.id, day: Math.floor(ch.start / 6), slot: ch.start % 6, length: task.length, room: d.rooms[ch.room]?.id ?? '', locked: false, ...(task.kind === 'practice' ? {kind:'practice' as const, ...(task.shift ? {practiceAfternoon:true} : {}), ...(task.session?{practiceSession:task.session}:{})} : {}) });
         if (search(left - 1))
           return true;
         lessons.pop();
         tb[task.shift][task.t] &= ~ch.mask;
         if (task.c >= 0) {
-          if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.c][ch.start+k]--;
+          if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.shift][task.c][ch.start+k]--;
           else cb[task.shift][task.c] &= ~ch.mask;
         }
         if (ch.room !== withoutRoom) rb[task.shift][ch.room] &= ~ch.mask;
@@ -939,5 +945,5 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   }
   throw Error(anyTimeout ? 'Limite de busca atingido; isso não prova que não existe solução.' : 'Não existe grade viável com estas disponibilidades e aulas fixas.');
 }
-export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice',l.practiceSession??'']:[])].join(':'))).sort().join('|'); }
+export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice',l.practiceSession??'',l.practiceAfternoon?'afternoon':'']:[])].join(':'))).sort().join('|'); }
 export function demo(): DB { const d = empty(); const all = () => Array(30).fill(1); d.rooms = [{ id: 'r1', name: 'Sala 101', available: all() }, { id: 'r2', name: 'Laboratório', available: all() }]; d.teachers = [{ id: 't1', name: 'Ana Oliveira', available: all() }, { id: 't2', name: 'Carlos Santos', available: all() }]; d.subjects = [{ id: 's1', name: 'Algoritmos' }, { id: 's2', name: 'Cálculo I' }, { id: 's3', name: 'Banco de Dados' }]; d.cohorts = [{ id: 'c1', name: 'Computação A', stage: 1, room: 'r1' }, { id: 'c2', name: 'Computação B', stage: 5, room: 'r2' }]; d.offers = [{ id: 'o1', subject: 's1', teacher: 't1', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o2', subject: 's2', teacher: 't2', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o3', subject: 's3', teacher: 't1', cohort: 'c2', period: '2027.1', load: 4 }]; d.graduates = [{ id: 'g1', name: 'João (exemplo)', period: '2027.1', subjects: ['s2', 's3'], active: true }]; return d; }

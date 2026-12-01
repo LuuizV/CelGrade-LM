@@ -166,3 +166,31 @@ test('limite de 30 aulas vespertinas por sala é validado', () => {
   ];
   assert.throws(() => Core.validate(d), /vespertinas/);
 });
+
+test('forçar somente as práticas à tarde preserva turno, sala, disponibilidade e exportação', () => {
+  const d = baseDB();
+  const o = { id: 'o1', subject: 's1', teacher: 't2', cohort: 'c1', period: d.periods[0],
+    room: 'r1', practiceRoom: 'r2', load: 4, practiceLoad: 2, splitPractice: true, practiceAfternoon: true };
+  d.offers = [o];
+  d.teachers[1].available = Array.from({length: 30}, (_, slot) => Number(slot < 2));
+  d.teachers[1].afternoonAvailable = Array.from({length: 30}, (_, slot) => Number(slot === 0 || slot === 2));
+  const plan = Core.generate(d, d.periods[0], undefined, 5);
+  const theory = plan.lessons.find(l => Core.lessonKind(l) === 'normal');
+  const practices = plan.lessons.filter(l => Core.lessonKind(l) === 'practice');
+  assert.equal(theory.slot, 0);
+  assert.equal(theory.room, 'r1');
+  assert(!Core.lessonIsAfternoon(o, theory));
+  assert.deepEqual(practices.map(l => l.slot).sort(), [0, 2]);
+  assert(practices.every(l => l.practiceAfternoon && l.room === 'r2'));
+  assert.deepEqual(Core.hardIssues(d, plan.lessons), []);
+  assert.deepEqual(Core.completeness(d, plan), []);
+  const {groupsFor} = require('../dist/export-model.js');
+  for (const view of ['cohort','teacher']) {
+    const groups = groupsFor(d, plan, view);
+    assert.deepEqual(groups.find(g => !g.afternoon).lessons, [theory]);
+    assert.deepEqual(groups.find(g => g.afternoon).lessons, practices);
+  }
+  o.practiceAfternoon = false;
+  assert(Core.hardIssues(d, plan.lessons).some(issue => issue.includes('fora do turno configurado')));
+  assert(practices.every(l => Core.lessonIsAfternoon(o, l)));
+});

@@ -8,19 +8,23 @@ export const viewName=(v:View)=>({cohort:'Por-Turma',teacher:'Por-Professor',gra
 export const fileName=(period:string,v:View,ext:'pdf'|'docx')=>'CelGrade-LM-'+period+'-'+viewName(v)+'.'+ext;
 export const palette={green:'135F49',gold:'B18B45',header:'F0F3F1',line:'D4D9D6',ink:'24352D',white:'FFFFFF',secondary:'4B5550',warning:'984B39'};
 export function groupsFor(d:DB,p:Plan,mode:View):Group[]{
- const groups:Group[]=[];const isA=(l:Lesson)=>Core.isAfternoon(d.offers.find(o=>o.id===l.offer));
+ const groups:Group[]=[];const isA=(l:Lesson)=>Core.lessonIsAfternoon(d.offers.find(o=>o.id===l.offer),l);
  const add=(id:string,title:string,lessons:Lesson[],afternoon:boolean,offerIds:string[],note='')=>groups.push({id,title,lessons,afternoon,offerIds,note});
  const offers=d.offers.filter(o=>o.period===p.period);
  if(mode==='cohort'){
   for(const c of d.cohorts){
-   const os=offers.filter(o=>o.cohort===c.id&&!Core.isAfternoon(o));if(!os.length)continue;
-   const ids=os.map(o=>o.id);add(c.id,c.name+' · '+c.stage+'º semestre',p.lessons.filter(l=>ids.includes(l.offer)),false,ids);
+   const os=offers.filter(o=>o.cohort===c.id&&!Core.isAfternoon(o));
+   const morning=p.lessons.filter(l=>!isA(l)&&os.some(o=>o.id===l.offer));
+   const ids=os.filter(o=>!o.practiceAfternoon||Core.offerLoads(o).normal>0||morning.some(l=>l.offer===o.id)).map(o=>o.id);
+   if(ids.length)add(c.id,c.name+' · '+c.stage+'º semestre',morning,false,ids);
   }
-  const ids=offers.filter(o=>Core.isAfternoon(o)).map(o=>o.id);if(ids.length)add('__afternoon__','Grade Vespertina',p.lessons.filter(l=>ids.includes(l.offer)),true,ids);
+  const afternoon=p.lessons.filter(isA);
+  const ids=[...new Set([...offers.filter(o=>Core.isAfternoon(o)||o.practiceAfternoon).map(o=>o.id),...afternoon.map(l=>l.offer)])];
+  if(ids.length)add('__afternoon__','Grade Vespertina',afternoon,true,ids);
  }
  if(mode==='teacher')for(const t of d.teachers)for(const afternoon of [false,true]){
-  const ids=offers.filter(o=>Core.offerTeachers(o).includes(t.id)&&Core.isAfternoon(o)===afternoon).map(o=>o.id);
-  const ls=p.lessons.filter(l=>ids.includes(l.offer));
+  const ls=p.lessons.filter(l=>isA(l)===afternoon&&offers.some(o=>o.id===l.offer&&Core.offerTeachers(o).includes(t.id)));
+  const ids=[...new Set(ls.map(l=>l.offer))];
   if(ls.length)add(t.id,t.name+(afternoon?' · Vespertino':''),ls,afternoon,ids);
  }
  if(mode==='graduate')for(const g of Core.graduateReport(d,p)){
