@@ -670,3 +670,20 @@ body:has(.generation-progress) #cancel-generation { display: none; }
  .institutional-export .print-grid .print-multiple .print-lesson { line-height: 11px !important; }
  .institutional-export .print-grid .print-multiple .print-lesson + .print-lesson { margin-top: 1px !important; padding-top: 1px !important; }
 }
+
+.offer-choice details { anchor-scope: --choice; height: 34px; }
+.offer-choice summary { anchor-name: --choice; height: 100%; align-items: center; padding: 5px 9px; min-height: 32px; }
+.offer-choice .offer-options {
+ position: fixed; position-anchor: --choice; position-area: bottom span-right;
+ align-self: start; justify-self: start; width: anchor-size(width); max-height: 100%;
+ position-try-fallbacks: flip-block; z-index: 12; box-sizing: border-box;
+ overflow-y: auto; box-shadow: 0 4px 12px #183e3926;
+}
+.offer-choice .offer-options input, #record-search, #record-order {
+ min-height: 32px; padding: 5px 9px;
+}
+.offer-choice :is(summary,input,button):focus-visible,
+#record-search:focus-visible, #record-order:focus-visible {
+ outline: 1px solid #946e28; outline-offset: -1px; box-shadow: none;
+}
+.cel-confirm-message { white-space: pre-line; overflow-wrap: anywhere; }

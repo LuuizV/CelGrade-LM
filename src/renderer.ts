@@ -188,6 +188,11 @@ function offerChoice(name: string, label: string, items: ChoiceItem[], value: st
         '<select hidden id="' + id + '" name="' + name + '"' + (required ? ' required' : '') + '>' +
         options(items, value) + '</select></div>';
 }
+document.addEventListener('pointerdown', event => {
+    for (const choice of Array.from(document.querySelectorAll<HTMLDetailsElement>('.offer-choice details[open]'))) {
+        if (event.target instanceof Node && !choice.contains(event.target)) choice.open = false;
+    }
+});
 function wireOfferChoices() {
     $$('.offer-choice').forEach(group => {
         const details = group.querySelector('details')!;
@@ -951,15 +956,20 @@ function edit(id: string | null) {
     }
     $<HTMLDialogElement>('#editor').showModal();
 }
-async function remove(id: string) { if (!await confirmInApp('Excluir cadastro', 'Registros usados em ofertas ou grades não podem ser excluídos.', 'Excluir cadastro', true))
-    return; const n = structuredClone(db); (n as any)[page] = (n as any)[page].filter((x: any) => x.id !== id); try {
-    await save(n);
-    render();
-    if (typeof ReleaseHistory !== 'undefined') void initReleaseHistory();
+async function remove(id: string) {
+    try {
+        const {next,title,impact}=Core.previewDeletion(db,page as import('./core').RecordKind,id);
+        if (!await confirmInApp('Excluir cadastro','Deseja excluir '+title+'?',
+            impact.length ? 'Revisar impacto' : 'Excluir cadastro',true)) return;
+        if (impact.length && !await confirmInApp('Confirmar exclusão de '+title,
+            impact.join('\n'),'Confirmar exclusão',true)) return;
+        await save(next,'Antes de excluir '+title);
+        undo=[];
+        render();
+    } catch (e) {
+        notice(explainError(e, labels[page]+' — exclusão'),true);
+    }
 }
-catch (e) {
-    notice(explainError(e, labels[page] + ' — exclusão'), true);
-} }
 $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     const n = structuredClone(db);
     n.plans.find(p => p.id === renamingPlan)!.name = String(new FormData(e.target as HTMLFormElement).get('name')).trim();

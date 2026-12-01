@@ -41,6 +41,8 @@ def build(data):
                 resources["room", shift, lesson["room"], s].append(v)
             occupancy[o["id"], kind, session, shift * 30 + s].append(v)
             if o.get("cohort"):
+                if session and not shift:
+                    resources["subgroup", o["cohort"], session, s].append(v)
                 groups[shift, o["cohort"], s].append((v, session, o["subject"]))
 
     for lesson in fixed:

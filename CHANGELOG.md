@@ -2,6 +2,13 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.3.0 — Rodízio de práticas e revisão das ofertas
+
+- Práticas simultâneas da mesma turma usam subgrupos complementares e preservam a adjacência.
+- O PDF identifica disciplinas e laboratórios em horários compartilhados, aproveita o espaço da página e omite o nome da alternativa.
+- A exclusão permite revisar as alternativas inteiras e os vínculos afetados antes de confirmar.
+- Os seletores pesquisáveis abrem sobre o formulário e o destaque de foco acompanha a borda do campo.
+
 ## 1.2.2 — Exportação PDF e práticas adjacentes
 
 ### Melhorado

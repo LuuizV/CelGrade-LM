@@ -94,6 +94,10 @@ async function run() {
             assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[0].id && Core.lessonKind(l) === 'normal').every(l => l.room === '')));
             assert(generated.every(plan => plan.lessons.filter(l => l.offer === db.offers[1].id && Core.lessonKind(l) === 'practice').every(l => l.room === '')));
         }
+        if (process.env.CELGRADE_TEST_PDF) {
+            const pdf = await win.webContents.printToPDF({landscape:true, printBackground:true, pageSize:'A4', preferCSSPageSize:true});
+            fs.writeFileSync(process.env.CELGRADE_TEST_PDF,pdf);
+        }
         const scores = generated.map(plan => Core.quality(result, plan));
         console.log(JSON.stringify({
             firstMs, maximum, validated: generated.length,

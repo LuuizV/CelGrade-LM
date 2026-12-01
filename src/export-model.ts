@@ -75,7 +75,7 @@ export const entryKind=(e:Entry)=>e.practice?'Prática'+(e.session?' P'+e.sessio
 export const entryDetail=(e:Entry,mode:View)=>e.room+(mode==='cohort'||!e.cohort?'':' · '+e.cohort);
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function html(m:Model):string{
- const header='<div class="print-document-header"><div class="print-band">Quadro de horários · Ciência da Computação · Período letivo '+esc(m.period)+'</div><p class="print-alternative">'+esc(m.alternative)+'</p></div>';
+ const header='<div class="print-document-header"><div class="print-band">Quadro de horários · Ciência da Computação · Período letivo '+esc(m.period)+'</div></div>';
  const ordered=m.mode==='cohort'?[...m.sheets].sort((a,b)=>(a.stage??Infinity)-(b.stage??Infinity) || a.title.localeCompare(b.title,'pt-BR')):m.sheets;
  const sections=ordered.map(s=>{
   const rooms=new Map<string,string>();
@@ -83,7 +83,14 @@ export function html(m:Model):string{
    const detail=entryDetail(e,m.mode);
    if (e.room.startsWith('Sem ')) return dense ? 'Sem local' : detail;
    if (!dense && detail.length <= 28) return detail;
-   if (!rooms.has(detail)) rooms.set(detail,'L'+(rooms.size+1));
+   if (!rooms.has(detail)) {
+    const short=e.room.split(/\s+[-—]\s+/u)[0].replace(/^Laborat[oó]rio(?:\s+d[aeo]s?)?\s+/iu,'Lab. ');
+    const base=short.startsWith('Lab. ') ? short.split(/\s+/).slice(0,2).join(' ') : short;
+    const used=new Set(rooms.values());
+    let label=base, index=2;
+    while (used.has(label)) label=base+' ('+(index++)+')';
+    rooms.set(detail,label);
+   }
    return rooms.get(detail)!;
   };
   const cellHtml=(c:Cell)=>{
@@ -91,7 +98,7 @@ export function html(m:Model):string{
    const content=c.entries.map(e=>{
     const title=entryTitle(e);
     const compact=dense && title.length>27;
-    const display=compact ? (e.code || title.slice(0,25).trimEnd()+'…') : title;
+    const display=compact ? (e.code ? e.code+' · '+title.split(/\s+/)[0] : title.slice(0,25).trimEnd()+'…') : title;
     const kind=entryKind(e), room=shortRoom(e,dense);
     const detail=dense && kind
       ? '<span class="print-kind">'+esc(kind+' · '+room)+'</span>'
@@ -104,10 +111,10 @@ export function html(m:Model):string{
   const grid=s.rows.map(r=>r.interval
    ? '<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>'
    : '<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(cellHtml).join('')+'</tr>').join('');
-  const roomKey=rooms.size ? '<p class="print-room-key"><strong>Locais</strong> · '+[...rooms].map(([name,code])=>'<span><strong>'+code+'</strong> '+esc(name)+'</span>').join(' · ')+'</p>' : '';
+  const roomKey=rooms.size ? '<p class="print-room-key"><strong>Locais</strong> · '+[...rooms].map(([name,code])=>'<span><strong>'+esc(code)+'</strong> '+esc(name)+'</span>').join(' · ')+'</p>' : '';
   return '<section class="print-sheet institutional-sheet">'+header+'<div class="print-group-heading"><h2>'+esc(s.title)+'</h2></div>'+
    (m.draft?'<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>':'')+(s.note?'<p class="print-group-alert">'+esc(s.note)+'</p>':'')+
-   '<table class="print-grid"><colgroup><col class="print-time-col">'+days.map((_,i)=>i===5?'<col class="print-saturday-col">':'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+grid+'</tbody></table>'+
+   '<table class="print-grid" style="--slot-height:'+((s.legend.length<=8 && rooms.size<=5)?16:14)+'mm"><colgroup><col class="print-time-col">'+days.map((_,i)=>i===5?'<col class="print-saturday-col">':'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+grid+'</tbody></table>'+
    roomKey+'<table class="print-legend"><colgroup><col class="print-code-col"><col class="print-subject-col"><col></colgroup><thead><tr class="print-legend-context"><th colspan="3">'+esc(s.title)+' · '+esc(m.period)+'</th></tr><tr><th>Código</th><th>Disciplina</th><th>Professor(a)</th></tr></thead><tbody>'+
    s.legend.map(e=>'<tr><td>'+esc(e.code)+'</td><td>'+esc(e.subject)+'</td><td>'+esc(e.teacher)+'</td></tr>').join('')+'</tbody></table></section>';
  }).join('');

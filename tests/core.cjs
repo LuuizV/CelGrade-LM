@@ -202,3 +202,30 @@ test('prática dividida admite P1 e P2 de 50 minutos adjacentes no mesmo dia',()
  const acrossBreak=[{...p.lessons[0],day:0,slot:1},{...p.lessons[1],day:0,slot:2}];
  assert(!C.splitPracticesAreAdjacent(d.offers,acrossBreak));
 });
+
+test('rodízio obrigatório com horário limitado e uma prática fixada',()=>{
+ const d=C.demo(); d.offers=d.offers.slice(0,2);
+ for(const [i,o] of d.offers.entries()){
+   Object.assign(o,{cohort:d.cohorts[0].id,practiceLoad:2,load:2,splitPractice:true,practiceRoom:d.rooms[i].id});
+   d.teachers.find(t=>t.id===o.teacher).available=Array.from({length:30},(_,s)=>Number(s<2));
+ }
+ const p=C.generate(d,d.periods[0],undefined,12);
+ assert.deepEqual([0,1].map(slot=>p.lessons.filter(l=>l.slot===slot).map(l=>l.practiceSession).sort()),[[1,2],[1,2]]);
+ p.lessons[0].locked=true;
+ const q=C.generate(d,d.periods[0],p,35);
+ assert.deepEqual(q.lessons.find(l=>l.locked),p.lessons[0]);
+ const locks=q.lessons.filter(l=>l.slot===0).map(l=>({...l,locked:true,practiceSession:1}));
+ assert.throws(()=>C.validateDoubleBlocks(d,d.offers,locks),/subgrupo/);
+});
+test('excluir uma sala preserva ofertas e outras alternativas e permite restaurar a base',()=>{
+ const d=C.demo(),p=C.generate(d,d.periods[0],undefined,51);
+ const room=p.lessons[0].room;
+ d.offers[0].room=room; d.cohorts[0].room=room;
+ d.plans=[p,{...p,id:'preservada',lessons:[]}];
+ const before=structuredClone(d);
+ const {next,impact}=C.previewDeletion(d,'rooms',room);
+ assert.deepEqual(d,before); C.validate(next);
+ assert.deepEqual(next.plans.map(p=>p.id),['preservada']);
+ assert.equal(next.offers[0].room,null); assert.equal(next.cohorts[0].room,'');
+ assert(impact.some(i=>i.includes(p.name)));
+});

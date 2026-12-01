@@ -49,6 +49,28 @@ async function run(){
  assert(formFits,'Total da oferta deve permanecer visível na janela de referência.');
  assert(await js("(()=>{const b=document.querySelector('#form button[type=submit]').getBoundingClientRect(),d=document.querySelector('#editor').getBoundingClientRect();return b.bottom<=d.bottom&&b.top>=d.top;})()"),'Salvar oferta deve ficar visível.');
  await shot('oferta');
+ await js("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))) .then(()=>true)");
+ const overlay=await js(`(async()=>{
+   const form=document.querySelector('#editor'),field=document.querySelector('.offer-choice summary');
+   const before=form.getBoundingClientRect().height,save=form.querySelector('[type=submit]').getBoundingClientRect().top;
+   field.click(); await new Promise(r=>setTimeout(r,100));
+   const popup=field.nextElementSibling.getBoundingClientRect(),anchor=field.getBoundingClientRect();
+   return {stable:Math.abs(before-form.getBoundingClientRect().height)<1 && Math.abs(save-form.querySelector('[type=submit]').getBoundingClientRect().top)<1,
+     aligned:Math.abs(anchor.left-popup.left)<2 && Math.abs(anchor.width-popup.width)<2,visible:popup.height>50 && popup.bottom<=innerHeight};
+ })()`);
+ assert.deepEqual(overlay,{stable:true,aligned:true,visible:true});
+ await js("document.querySelector('#editor').close(); document.querySelector('[data-delete=o1]').click();true");
+ const yes=".cel-confirm [data-choice=yes]";
+ await js("document.querySelector('"+yes+"').click();true");
+ await wait("document.querySelector('.cel-confirm-message')?.textContent.includes('Apagar alternativa inteira')");
+ await js("document.querySelector('.cel-confirm [data-choice=cancel]').click();true");
+ assert.equal(store.read().plans.length,1);
+ await js("document.querySelector('[data-delete=o1]').click(); document.querySelector('"+yes+"').click();true");
+ await wait("document.querySelector('.cel-confirm-message')?.textContent.includes('Apagar alternativa inteira')");
+ await js("document.querySelector('"+yes+"').click();true");
+ await wait("!document.querySelector('[data-delete=o1]')");
+ assert.equal(store.read().plans.length,0);
+ assert.equal(store.read().offers.length,1);
  assert.deepEqual(failures,[]);
  console.log('PASS: Electron, cartões práticos sem sobreposição, formulário, ícone multirresolução e PDF real.');
 }

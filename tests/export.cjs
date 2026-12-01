@@ -71,7 +71,9 @@ test('PDF identifica a legenda, abrevia células densas e ordena as turmas',()=>
  m.sheets=[{...m.sheets[0],title:'Turma tardia',stage:7},{...m.sheets[0],title:'Turma inicial',stage:1}];
  const html=E.html(m);
  assert(html.indexOf('Turma inicial')<html.indexOf('Turma tardia'));
- assert(html.includes('<strong>DCET-0737</strong>'));
+ assert(html.includes('<strong>DCET-0737 · Disciplina</strong>'));
+ assert(html.includes('Lab. Temporário'));
+ assert(!html.includes('print-alternative'));
  assert(html.includes('Laboratório Temporário de Sistemas de Computação'));
  assert(html.includes('Disciplina com nome longo para práticas simultâneas'));
  assert(html.includes('print-legend-context'));

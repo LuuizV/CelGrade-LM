@@ -111,7 +111,21 @@ export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
       issues.push((offer ? title(offer) : 'Oferta') + ': há uma aula avulsa fixada. Retire o cadeado antes de gerar.');
     }
   }
+  if (!splitSessionsDisjoint(offers, fixed)) issues.push('Duas práticas fixadas ocupam o mesmo subgrupo no mesmo horário. Desbloqueie uma delas.');
   if (issues.length) throw Error('A geração exige blocos de dois períodos.\n' + [...new Set(issues)].join('\n'));
+}
+export function splitSessionsDisjoint(offers: Offer[], lessons: Lesson[]): boolean {
+  const occupied = new Set<string>();
+  for (const lesson of lessons) {
+    const offer = offers.find(o => o.id === lesson.offer);
+    if (!offer || !lesson.practiceSession || !isSplitPractice(offer, lesson)) continue;
+    for (let i = 0; i < lesson.length; i++) {
+      const key = JSON.stringify([offer.cohort, lesson.day, lesson.slot + i, lesson.practiceSession]);
+      if (occupied.has(key)) return false;
+      occupied.add(key);
+    }
+  }
+  return true;
 }
 export function splitPracticesAreAdjacent(offers: Offer[], lessons: Lesson[]): boolean {
   for (const offer of offers.filter(o => o.splitPractice)) {
@@ -158,6 +172,48 @@ export type DB = {
   graduates: Graduate[];
   plans: Plan[];
 };
+export type RecordKind = 'offers' | 'subjects' | 'teachers' | 'rooms' | 'cohorts' | 'graduates';
+export function previewDeletion(db: DB, kind: RecordKind, id: string) {
+  const next=structuredClone(db);
+  const item=next[kind].find(x=>x.id===id);
+  if (!item) throw Error('O cadastro já foi excluído.');
+  const offerName=(o: Offer)=>[next.subjects.find(s=>s.id===o.subject)?.name,
+    next.cohorts.find(c=>c.id===o.cohort)?.name || 'Vespertina',o.period].join(' · ');
+  const title='subject' in item ? offerName(item) : item.name;
+  const impact:string[]=[];
+  const removed=new Set<string>();
+  for (const o of next.offers) {
+    if ((kind==='offers' && o.id===id) || (kind==='subjects' && o.subject===id) ||
+        (kind==='teachers' && o.teacher===id) || (kind==='cohorts' && o.cohort===id)) {
+      removed.add(o.id);
+      if (kind!=='offers') impact.push('Excluir oferta: '+offerName(o));
+    } else if (kind==='teachers' && o.secondTeacher===id) {
+      delete o.secondTeacher;
+      impact.push('Retirar segundo professor: '+offerName(o));
+    } else if (kind==='rooms') {
+      if (o.room===id) { o.room=null; impact.push('Deixar sem sala: '+offerName(o)); }
+      if (o.practiceRoom===id) { o.practiceRoom=null; impact.push('Deixar sem laboratório: '+offerName(o)); }
+    }
+  }
+  next.plans=next.plans.filter(p=>{
+    if (!p.lessons.some(l=>removed.has(l.offer) || (kind==='rooms' && l.room===id))) return true;
+    impact.push('Apagar alternativa inteira: '+p.name+' · '+p.period);
+    return false;
+  });
+  if (kind==='rooms') for (const c of next.cohorts.filter(c=>c.room===id)) {
+    c.room=''; impact.push('Usar sala automática na turma '+c.name);
+  }
+  if (kind==='subjects') for (const g of next.graduates.filter(g=>g.subjects.includes(id))) {
+    g.subjects=g.subjects.filter(s=>s!==id);
+    impact.push('Retirar disciplina das pendências de '+g.name+' · '+g.period);
+  }
+  next.offers=next.offers.filter(o=>!removed.has(o.id));
+  if (kind!=='offers') {
+    const index=next[kind].findIndex(x=>x.id===id);
+    next[kind].splice(index,1);
+  }
+  return {next,title,impact};
+}
 export const times = ['07:30–08:20', '08:20–09:10', '09:20–10:10', '10:10–11:00', '11:00–11:50', '11:50–12:40'];
 export const afternoonTimes = ['13:00–13:50', '13:50–14:40', '14:40–15:30', '15:30–16:30', '16:40–17:20', '17:20–18:20'];
 export function isAfternoon(offer?: { afternoon?: boolean }): boolean {
@@ -825,7 +881,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
             if (splitBusy(task.c,ch.mask,task.split)) return false;
             if (task.split && lessons.some(l => {
               const o = offers.find(x=>x.id===l.offer);
-              return o && o.cohort===task.o.cohort && o.subject===task.o.subject && !isAfternoon(o) && (lessonBitMask(l)&ch.mask)!==0;
+              return o && o.cohort===task.o.cohort && (o.subject===task.o.subject || l.practiceSession===task.session) && !isAfternoon(o) && (lessonBitMask(l)&ch.mask)!==0;
             })) return false;
             return true;
           });

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice, splitPracticesAreAdjacent,
+import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice, splitSessionsDisjoint, splitPracticesAreAdjacent,
     roomLabel, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -30,6 +30,7 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
         if (lessonKind(lesson) === 'practice' && Boolean(lesson.practiceSession) !== Boolean(offer.splitPractice))
             throw Error('A grade não identifica corretamente as sessões práticas.');
     }
+    if (!splitSessionsDisjoint(db.offers, plan.lessons)) throw Error('Duas práticas ocupam o mesmo subgrupo no mesmo horário.');
     if (!splitPracticesAreAdjacent(db.offers,plan.lessons))
         throw Error('O motor devolveu práticas divididas com sessões não adjacentes.');
 }
