@@ -61,3 +61,19 @@ test('locais indefinidos não ocupam uma sala e podem ser definidos em nova gera
     const regenerated=C.generate(d,d.periods[0],undefined,5);
     assert(regenerated.lessons.filter(l=>l.offer==='o1').every(l=>l.room===(C.lessonKind(l)==='practice'?'r1':'r2')));
 });
+
+test('PDF identifica a legenda, abrevia células densas e ordena as turmas',()=>{
+ const {d,p}=sample();
+ d.subjects[0].name='Disciplina com nome longo para práticas simultâneas';
+ d.subjects[0].code='DCET-0737';
+ d.rooms[0].name='Laboratório Temporário de Sistemas de Computação';
+ const m=E.buildModel(d,p,'cohort');
+ m.sheets=[{...m.sheets[0],title:'Turma tardia',stage:7},{...m.sheets[0],title:'Turma inicial',stage:1}];
+ const html=E.html(m);
+ assert(html.indexOf('Turma inicial')<html.indexOf('Turma tardia'));
+ assert(html.includes('<strong>DCET-0737</strong>'));
+ assert(html.includes('Laboratório Temporário de Sistemas de Computação'));
+ assert(html.includes('Disciplina com nome longo para práticas simultâneas'));
+ assert(html.includes('print-legend-context'));
+ assert(html.includes('print-saturday-col'));
+});

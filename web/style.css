@@ -643,3 +643,30 @@ body:has(.generation-progress) #cancel-generation { display: none; }
 .record-search-bar [hidden], [data-record-row][hidden] { display: none; }
 
 .generation-detail p { white-space: pre-line; }
+
+@media print {
+ .institutional-export .print-grid { --slot-height: 14mm; }
+ .institutional-export .print-time-col { width: 9%; }
+ .institutional-export .print-saturday-col { width: 8%; }
+ .institutional-export .print-grid tbody tr.print-slot-row { height: var(--slot-height) !important; }
+ .institutional-export .print-grid tbody tr.print-slot-row td { padding: 0 !important; }
+ .institutional-export .print-slot-content { height: calc(var(--slot-height) * var(--span) - 1px); display: flex; flex-direction: column; justify-content: center; padding: 2px 4px; overflow: hidden; }
+ .institutional-export .print-grid .print-lesson { padding: 0 !important; }
+ .institutional-export .print-grid .print-lesson strong, .institutional-export .print-grid .print-room { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+ .institutional-export .print-grid .print-lesson:has(.print-kind) .print-room { -webkit-line-clamp: 1; }
+ .institutional-export .print-grid .print-multiple .print-lesson strong { display: block !important; line-height: 12px !important; white-space: nowrap; text-overflow: ellipsis; }
+ .institutional-export .print-grid .print-multiple .print-kind, .institutional-export .print-grid .print-multiple .print-room { display: block !important; line-height: 11px !important; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+ .institutional-export .print-grid .print-lesson + .print-lesson { margin-top: 2px !important; padding-top: 2px !important; }
+ .institutional-export .print-room-key { font-size: 10px; line-height: 1.25; margin: 5px 0 0; }
+ .institutional-export .print-room-key span { display: inline-block; }
+ .institutional-export .print-legend { break-inside: auto; }
+ .institutional-export .print-legend thead { display: table-header-group; }
+ .institutional-export .print-legend thead .print-legend-context th { text-transform: none; padding: 3px 5px !important; }
+ .institutional-export .print-legend tbody td { padding: 3px 5px; }
+}
+
+@media print {
+ .institutional-export .print-multiple .print-slot-content { padding-block: 0; }
+ .institutional-export .print-grid .print-multiple .print-lesson { line-height: 11px !important; }
+ .institutional-export .print-grid .print-multiple .print-lesson + .print-lesson { margin-top: 1px !important; padding-top: 1px !important; }
+}

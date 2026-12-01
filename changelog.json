@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.2.2",
+    "date": "2026-12-01",
+    "title": "PDF proporcional e práticas adjacentes",
+    "changes": {
+      "Melhorado": [
+        "PDF em A4 com períodos proporcionais, práticas simultâneas compactas e legenda identificada."
+      ],
+      "Corrigido": [
+        "Inclui as mudanças locais de geração em blocos duplos com exceção para práticas divididas adjacentes."
+      ]
+    }
+  },
+  {
     "version": "1.2.1",
     "date": "2026-11-30",
     "title": "Práticas divididas em pares adjacentes",

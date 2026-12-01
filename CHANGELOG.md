@@ -2,6 +2,14 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.2.2 — Exportação PDF e práticas adjacentes
+
+### Melhorado
+- PDF em A4 com períodos proporcionais, práticas simultâneas compactas e legenda identificada.
+
+### Corrigido
+- Inclui a geração em blocos duplos com exceção para práticas divididas adjacentes.
+
 ## 1.2.1 — Práticas divididas adjacentes
 
 ### Corrigido

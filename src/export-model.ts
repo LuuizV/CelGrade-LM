@@ -33,15 +33,15 @@ export function groupsFor(d:DB,p:Plan,mode:View):Group[]{
  }
  return groups;
 }
-export type Entry={id:string;subject:string;room:string;teacher:string;cohort:string;practice:boolean;session?:1|2};
+export type Entry={id:string;code?:string;subject:string;room:string;teacher:string;cohort:string;practice:boolean;session?:1|2};
 export type Cell={span:number;entries:Entry[];continuation:boolean};
 export type Row={time:string;interval:boolean;cells:Cell[]};
-export type Sheet={title:string;note:string;rows:Row[];legend:{code:string;subject:string;teacher:string}[]};
+export type Sheet={title:string;stage?:number;note:string;rows:Row[];legend:{code:string;subject:string;teacher:string}[]};
 export type Model={period:string;alternative:string;mode:View;draft:boolean;sheets:Sheet[]};
 export function buildModel(d:DB,p:Plan,mode:View):Model{
  const lookup=(l:Lesson):Entry=>{
   const o=d.offers.find(o=>o.id===l.offer),s=d.subjects.find(s=>s.id===o?.subject),r=d.rooms.find(r=>r.id===l.room);
-  return {id:l.id,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):l.room?'Sala não cadastrada':Core.lessonKind(l)==='practice'?'Sem laboratório definido':'Sem sala definida',teacher:o ? Core.offerTeacherLabel(d,o) : 'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
+  return {id:l.id,code:s?.code,subject:s?.name||'Disciplina não cadastrada',room:r?Core.roomLabel(r):l.room?'Sala não cadastrada':Core.lessonKind(l)==='practice'?'Sem laboratório definido':'Sem sala definida',teacher:o ? Core.offerTeacherLabel(d,o) : 'Professor não cadastrado',cohort:d.cohorts.find(c=>c.id===o?.cohort)?.name||'',practice:Core.lessonKind(l)==='practice',session:o?.splitPractice?l.practiceSession:undefined};
  };
  const sheets=groupsFor(d,p,mode).map(g=>{
   const times=Core.shiftTimes(g.afternoon),breakSlot=g.afternoon?4:2;
@@ -64,7 +64,7 @@ export function buildModel(d:DB,p:Plan,mode:View):Model{
    const s=d.subjects.find(s=>s.id===o.subject);
    legend.set(JSON.stringify([o.subject,...Core.offerTeachers(o)]),{code:s?.code||'—',subject:s?.name||'Disciplina não cadastrada',teacher:Core.offerTeacherLabel(d,o)});
   }
-  return {title:g.title,note:g.note,rows,legend:[...legend.values()].sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR')||a.teacher.localeCompare(b.teacher,'pt-BR'))};
+  return {title:g.title,stage:mode==='cohort'?d.cohorts.find(c=>c.id===g.id)?.stage:undefined,note:g.note,rows,legend:[...legend.values()].sort((a,b)=>a.subject.localeCompare(b.subject,'pt-BR')||a.teacher.localeCompare(b.teacher,'pt-BR'))};
  });
  return {period:p.period,alternative:p.name,mode,draft:!!(Core.hardIssues(d,p.lessons).length||Core.completeness(d,p).length),sheets};
 }
@@ -76,10 +76,40 @@ export const entryDetail=(e:Entry,mode:View)=>e.room+(mode==='cohort'||!e.cohort
 const esc=(s:unknown)=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 export function html(m:Model):string{
  const header='<div class="print-document-header"><div class="print-band">Quadro de horários · Ciência da Computação · Período letivo '+esc(m.period)+'</div><p class="print-alternative">'+esc(m.alternative)+'</p></div>';
- const sections=m.sheets.map(s=>'<section class="print-sheet institutional-sheet">'+header+'<div class="print-group-heading"><h2>'+esc(s.title)+'</h2></div>'+
- (m.draft?'<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>':'')+(s.note?'<p class="print-group-alert">'+esc(s.note)+'</p>':'')+
- '<table class="print-grid"><colgroup><col class="print-time-col">'+days.map(()=>'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+
- s.rows.map(r=>r.interval?'<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>':'<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(c=>'<td class="'+(c.entries.length>1?'print-multiple':c.entries.length?'print-single':'print-vacant')+'"'+(c.span>1?' rowspan="'+c.span+'"':'')+'>'+c.entries.map(e=>'<div class="print-lesson"><strong>'+esc(entryTitle(e))+'</strong>'+(entryKind(e)?'<span class="print-kind">'+esc(entryKind(e))+'</span>':'')+'<span class="print-room">'+esc(entryDetail(e,m.mode))+'</span></div>').join('')+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+
- '<table class="print-legend"><colgroup><col class="print-code-col"><col class="print-subject-col"><col></colgroup><thead><tr><th>Código</th><th>Disciplina</th><th>Professor(a)</th></tr></thead><tbody>'+s.legend.map(e=>'<tr><td>'+esc(e.code)+'</td><td>'+esc(e.subject)+'</td><td>'+esc(e.teacher)+'</td></tr>').join('')+'</tbody></table></section>').join('');
+ const ordered=m.mode==='cohort'?[...m.sheets].sort((a,b)=>(a.stage??Infinity)-(b.stage??Infinity) || a.title.localeCompare(b.title,'pt-BR')):m.sheets;
+ const sections=ordered.map(s=>{
+  const rooms=new Map<string,string>();
+  const shortRoom=(e:Entry,dense:boolean)=> {
+   const detail=entryDetail(e,m.mode);
+   if (e.room.startsWith('Sem ')) return dense ? 'Sem local' : detail;
+   if (!dense && detail.length <= 28) return detail;
+   if (!rooms.has(detail)) rooms.set(detail,'L'+(rooms.size+1));
+   return rooms.get(detail)!;
+  };
+  const cellHtml=(c:Cell)=>{
+   const dense=c.entries.length>1;
+   const content=c.entries.map(e=>{
+    const title=entryTitle(e);
+    const compact=dense && title.length>27;
+    const display=compact ? (e.code || title.slice(0,25).trimEnd()+'…') : title;
+    const kind=entryKind(e), room=shortRoom(e,dense);
+    const detail=dense && kind
+      ? '<span class="print-kind">'+esc(kind+' · '+room)+'</span>'
+      : (kind?'<span class="print-kind">'+esc(kind)+'</span>':'')+'<span class="print-room">'+esc(room)+'</span>';
+    return '<div class="print-lesson"><strong>'+esc(display)+'</strong>'+detail+'</div>';
+   }).join('');
+   return '<td class="'+(dense?'print-multiple':c.entries.length?'print-single':'print-vacant')+'"'+
+     (c.span>1?' rowspan="'+c.span+'"':'')+'><div class="print-slot-content" style="--span:'+c.span+'">'+content+'</div></td>';
+  };
+  const grid=s.rows.map(r=>r.interval
+   ? '<tr class="print-interval"><td colspan="7">INTERVALO · '+esc(r.time)+'</td></tr>'
+   : '<tr class="print-slot-row"><th scope="row">'+esc(r.time)+'</th>'+r.cells.filter(c=>!c.continuation).map(cellHtml).join('')+'</tr>').join('');
+  const roomKey=rooms.size ? '<p class="print-room-key"><strong>Locais</strong> · '+[...rooms].map(([name,code])=>'<span><strong>'+code+'</strong> '+esc(name)+'</span>').join(' · ')+'</p>' : '';
+  return '<section class="print-sheet institutional-sheet">'+header+'<div class="print-group-heading"><h2>'+esc(s.title)+'</h2></div>'+
+   (m.draft?'<p class="print-draft">RASCUNHO — a alternativa apresenta pendências.</p>':'')+(s.note?'<p class="print-group-alert">'+esc(s.note)+'</p>':'')+
+   '<table class="print-grid"><colgroup><col class="print-time-col">'+days.map((_,i)=>i===5?'<col class="print-saturday-col">':'<col>').join('')+'</colgroup><thead><tr><th scope="col">Horário</th>'+days.map(d=>'<th scope="col">'+esc(d)+'</th>').join('')+'</tr></thead><tbody>'+grid+'</tbody></table>'+
+   roomKey+'<table class="print-legend"><colgroup><col class="print-code-col"><col class="print-subject-col"><col></colgroup><thead><tr class="print-legend-context"><th colspan="3">'+esc(s.title)+' · '+esc(m.period)+'</th></tr><tr><th>Código</th><th>Disciplina</th><th>Professor(a)</th></tr></thead><tbody>'+
+   s.legend.map(e=>'<tr><td>'+esc(e.code)+'</td><td>'+esc(e.subject)+'</td><td>'+esc(e.teacher)+'</td></tr>').join('')+'</tbody></table></section>';
+ }).join('');
  return '<div id="print-document" class="institutional-export" aria-hidden="true">'+(sections||header+'<p>Nenhuma aula disponível nesta visualização.</p>')+'</div>';
 }
