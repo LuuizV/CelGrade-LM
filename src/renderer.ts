@@ -89,7 +89,7 @@ function notice(s: string, bad = false, persistent = false) {
 }
 function explainError(error: unknown, _location: string): string {
     const raw = error instanceof Error ? error.message : String(error);
-    return raw.replace(/^Error:\s*/, '').replace(/^Local: [^\n]*\nCampo: [^\n]*\nProblema: /, '')
+    return raw.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, '').replace(/^Local: [^\n]*\nCampo: [^\n]*\nProblema: /, '')
         .replace(/\nComo resolver: [\s\S]*$/, '');
 }
 function describeMovement(issues: string[], _location: string) {

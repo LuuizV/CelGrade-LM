@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation,
+import { DB, Lesson, Plan, completeness, hardIssues, isAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice, splitPracticesAreAdjacent,
     roomLabel, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -10,7 +10,6 @@ export type SearchEvent = { status: 'candidate'; plan: Plan } | { status: 'progr
 export type SearchResult = { status: 'complete' | 'timeout' | 'infeasible' | 'cancelled'; maximum?: boolean; attended?: number };
 
 export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
-    if (plan.lessons.some(l => l.length !== 2)) throw Error('O motor devolveu uma aula fora do formato de bloco duplo.');
     validate({...db, plans: [plan]});
     if (hardIssues(db, plan.lessons).length || completeness(db, plan).length)
         throw Error('O motor devolveu uma grade com conflitos ou carga incompleta.');
@@ -23,12 +22,16 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
     }
     for (const lesson of plan.lessons) {
         const offer = db.offers.find(o => o.id === lesson.offer)!;
+        if (lesson.length !== 2 && !isSplitPractice(offer,lesson))
+            throw Error('O motor devolveu uma aula avulsa fora de uma prática dividida.');
         const required = offerLocation(offer,lessonKind(lesson));
         if (required === null ? lesson.room !== '' : !lesson.locked && !lesson.room || !!required && lesson.room !== required)
             throw Error('A grade não respeita uma sala obrigatória.');
         if (lessonKind(lesson) === 'practice' && Boolean(lesson.practiceSession) !== Boolean(offer.splitPractice))
             throw Error('A grade não identifica corretamente as sessões práticas.');
     }
+    if (!splitPracticesAreAdjacent(db.offers,plan.lessons))
+        throw Error('O motor devolveu práticas divididas com sessões não adjacentes.');
 }
 
 export function setupSolver(win: BrowserWindow, read: () => DB, directory: string) {

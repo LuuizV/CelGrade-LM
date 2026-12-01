@@ -102,18 +102,29 @@ export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
   const issues: string[] = [];
   for (const o of offers) {
     const {normal,practice} = offerLoads(o);
-    const session = o.splitPractice ? practice / 2 : practice;
     if (normal % 2) issues.push(title(o) + ': ' + normal + ' períodos normais. Informe uma quantidade par.');
-    if (session % 2) issues.push(title(o) + ': ' + session + (o.splitPractice ? ' períodos por sessão prática' : ' períodos práticos') +
-      '. Informe uma quantidade par por sessão.');
+    if (!o.splitPractice && practice % 2) issues.push(title(o) + ': informe uma quantidade par de períodos práticos.');
   }
   for (const lesson of fixed) {
-    if (lesson.length !== 2) {
-      const offer = offers.find(o => o.id === lesson.offer);
+    const offer = offers.find(o => o.id === lesson.offer);
+    if (lesson.length !== 2 && !(offer && isSplitPractice(offer, lesson))) {
       issues.push((offer ? title(offer) : 'Oferta') + ': há uma aula avulsa fixada. Retire o cadeado antes de gerar.');
     }
   }
   if (issues.length) throw Error('A geração exige blocos de dois períodos.\n' + [...new Set(issues)].join('\n'));
+}
+export function splitPracticesAreAdjacent(offers: Offer[], lessons: Lesson[]): boolean {
+  for (const offer of offers.filter(o => o.splitPractice)) {
+    const blocks = lessons.filter(l => l.offer === offer.id && lessonKind(l) === 'practice')
+      .sort((a,b) => a.day - b.day || a.slot - b.slot);
+    for (let i = 0; i < blocks.length; i += 2) {
+      const a = blocks[i], b = blocks[i + 1];
+      if (!b || !a.practiceSession || !b.practiceSession || a.practiceSession === b.practiceSession ||
+          a.day !== b.day || a.length !== b.length || a.slot + a.length !== b.slot ||
+          (a.slot < 2 && b.slot >= 2) || (a.length === 1 && a.slot % 2 !== 0)) return false;
+    }
+  }
+  return true;
 }
 export function offerLocation(o: Offer, kind: 'normal' | 'practice'): string | null | undefined {
   return kind === 'practice' ? o.practiceRoom : o.room;
@@ -767,11 +778,11 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const c = o.cohort ? (ci.get(o.cohort) ?? -1) : -1;
       const preferred = fixedRoom >= 0 ? fixedRoom : (c >= 0 ? (ri.get(d.cohorts[c].room) ?? -1) : -1);
       while (remaining) {
-        const length = 2, t = ti.get(o.teacher)!;
+        const length = Math.min(2,remaining), t = ti.get(o.teacher)!;
         const choices: Choice[] = [];
         for (let day = 0; day < 5; day++)
           for (let sl = 0; sl <= 6 - length; sl++) {
-            if (sl % 2)
+            if (length === 2 && sl % 2)
               continue;
             const start = day * 6 + sl, mask = ((1 << length) - 1) << start;
             if ((teacherFree[shift][t] & mask) !== mask)
@@ -794,7 +805,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     const used = tasks.map(() => false);
     function search(left: number): boolean {
       if (!left)
-        return true;
+        return splitPracticesAreAdjacent(offers, lessons);
       if (++nodes > 150000 || Date.now() > deadline) {
         expired = true;
         return false;

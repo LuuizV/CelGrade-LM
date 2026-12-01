@@ -26,12 +26,15 @@ def build(data):
     occupancy = defaultdict(list)
     assignments = {}
     preferences = []
+    split_blocks = defaultdict(list)
 
     def place(o, lesson, v):
         shift = int(bool(o.get("afternoon")))
         session = lesson.get("practiceSession")
         kind = lesson.get("kind", "normal")
         start = lesson["day"] * 6 + lesson["slot"]
+        if session is not None:
+            split_blocks[o["id"], session, lesson["length"], start].append(v)
         for s in range(start, start + lesson["length"]):
             resources["teacher", shift, o["teacher"], s].append(v)
             if lesson["room"]:
@@ -55,36 +58,59 @@ def build(data):
                 l["length"] for l in fixed
                 if l["offer"] == oid and l.get("kind", "normal") == kind and l.get("practiceSession") == session
             )
-            if remaining < 0 or remaining % 2:
+            if remaining < 0 or (session is None and remaining % 2):
                 return None
             if not remaining:
                 continue
             preferred = required or cohorts.get(o.get("cohort"), {}).get("room")
-            choices = []
-            length = 2
-            for start in range(30):
-                if start % 2:
+            counts = [(2, remaining // 2)]
+            if remaining % 2:
+                counts.append((1, 1))
+            for length, count in counts:
+                if not count:
                     continue
-                slots = range(start, start + length)
-                if not all(available[s] for s in slots):
-                    continue
-                eligible_rooms = [""] if required is None else [required] if required else rooms
-                for rid in eligible_rooms:
-                    if rid and not shift and not all(rooms[rid]["available"][s] for s in slots):
+                choices = []
+                for start in range(30):
+                    if start % 6 + length > 6 or (length == 2 and start % 2):
                         continue
-                    key = (oid, kind, session, length, start, rid)
-                    v = model.new_bool_var("")
-                    lesson = dict(offer=oid, day=start // 6, slot=start % 6, length=length, room=rid, locked=False)
-                    if kind == "practice":
-                        lesson["kind"] = kind
-                    if session is not None:
-                        lesson["practiceSession"] = session
-                    assignments[key] = (v, lesson)
-                    choices.append(v)
-                    place(o, lesson, v)
-                    if preferred and rid == preferred:
-                        preferences.append(length * v)
-            model.add(sum(choices) == remaining // 2)
+                    slots = range(start, start + length)
+                    if not all(available[s] for s in slots):
+                        continue
+                    eligible_rooms = [""] if required is None else [required] if required else rooms
+                    for rid in eligible_rooms:
+                        if rid and not shift and not all(rooms[rid]["available"][s] for s in slots):
+                            continue
+                        key = (oid, kind, session, length, start, rid)
+                        v = model.new_bool_var("")
+                        lesson = dict(offer=oid, day=start // 6, slot=start % 6, length=length, room=rid, locked=False)
+                        if kind == "practice":
+                            lesson["kind"] = kind
+                        if session is not None:
+                            lesson["practiceSession"] = session
+                        assignments[key] = (v, lesson)
+                        choices.append(v)
+                        place(o, lesson, v)
+                        if preferred and rid == preferred:
+                            preferences.append(length * v)
+                model.add(sum(choices) == count)
+
+    pairs = defaultdict(list)
+    for key in split_blocks:
+        oid, session, length, start = key
+        if session != 1:
+            continue
+        for other in (start - length, start + length):
+            earlier, later = sorted((start, other))
+            counterpart = (oid, 2, length, other)
+            if counterpart not in split_blocks or earlier // 6 != later // 6:
+                continue
+            if earlier % 6 < 2 <= later % 6 or (length == 1 and earlier % 2):
+                continue
+            paired = model.new_bool_var("")
+            pairs[key].append(paired)
+            pairs[counterpart].append(paired)
+    for key, blocks in split_blocks.items():
+        model.add(sum(blocks) == sum(pairs[key]))
 
     for values in resources.values():
         model.add_at_most_one(values)

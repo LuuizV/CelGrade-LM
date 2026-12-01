@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.2.1 — Práticas divididas adjacentes
+
+### Corrigido
+- Permite períodos avulsos em práticas divididas quando P1 e P2 são adjacentes.
+
 ## 1.2.0 — Geração em blocos duplos
 
 ### Melhorado

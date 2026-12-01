@@ -125,7 +125,7 @@ test('práticas: formandos escolhem sessões alternadas e casos ambíguos exigem
 });
 test('práticas: blocos separados, cadeados e alteração de sala',()=>{
  const d=C.demo();d.offers=d.offers.slice(0,2);
- for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,14,15].includes(k)?1:0);}
+ for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,4,5].includes(k-i*6)?1:0);}
  const p=C.generate(d,'2027.1',undefined,9);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
  assert.equal(new Set(p.lessons.map(l=>l.day)).size,2);
  const l=p.lessons[0];l.locked=true;
@@ -144,11 +144,11 @@ test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>
  }finally{store.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 
-test('práticas: sessões identificadas podem ocupar duplas em dias diferentes',()=>{
+test('práticas: sessões identificadas ocupam duplas adjacentes',()=>{
  const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
  for(let i=0;i<2;i++){
   const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;
-  d.teachers[i].available=Array.from({length:30},(_,k)=>[0,1,6,7].includes(k)?1:0);
+  d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,4,5].includes(k)?1:0);
  }
  const p=C.generate(d,'2027.1',undefined,5);
  assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
@@ -176,14 +176,26 @@ test('práticas: conflitos por período para três disciplinas distintas, turma 
  assert(C.move(d,p,'b',2,2,'r1').red.some(x=>x.includes('sala')));
 });
 
-test('a geração rejeita carga normal ímpar, sessão prática ímpar e cadeado avulso',()=>{
+test('a geração rejeita carga normal ímpar, prática integral ímpar e cadeado avulso',()=>{
  const d=C.demo(),period=d.periods[0],o=d.offers[0],base=C.generate(d,period,undefined,2);
  o.load=3;
  assert.throws(()=>C.generate(d,period,undefined,2),/3 períodos normais/);
- Object.assign(o,{load:6,practiceLoad:6,splitPractice:true});
- assert.throws(()=>C.generate(d,period,undefined,2),/3 períodos por sessão prática/);
+ Object.assign(o,{load:5,practiceLoad:3,splitPractice:false});
+ assert.throws(()=>C.generate(d,period,undefined,2),/quantidade par de períodos práticos/);
  Object.assign(o,{load:4,practiceLoad:0,splitPractice:false});
  Object.assign(base.lessons[0],{length:1,locked:true});
  C.validate({...d,plans:[base]});
  assert.throws(()=>C.generate(d,period,base,2),/aula avulsa fixada/);
+});
+
+test('prática dividida admite P1 e P2 de 50 minutos adjacentes no mesmo dia',()=>{
+ const d=C.demo(),o=d.offers[0],period=d.periods[0];d.offers=[o];d.graduates=[];
+ Object.assign(o,{load:2,practiceLoad:2,splitPractice:true});
+ const p=C.generate(d,period,undefined,2);
+ assert.deepEqual(p.lessons.map(l=>l.length),[1,1]);
+ assert(C.splitPracticesAreAdjacent(d.offers,p.lessons));
+ const separated=structuredClone(p);separated.lessons[1].day=(separated.lessons[1].day+1)%5;
+ assert(!C.splitPracticesAreAdjacent(d.offers,separated.lessons));
+ const acrossBreak=[{...p.lessons[0],day:0,slot:1},{...p.lessons[1],day:0,slot:2}];
+ assert(!C.splitPracticesAreAdjacent(d.offers,acrossBreak));
 });
