@@ -369,11 +369,22 @@ function semesterSummary(current: Plan | undefined) {
     const alternativeIssues=current ? [...Core.hardIssues(db,current.lessons),...Core.completeness(db,current)] : [];
     const count=new Set(teacherIssues.map(i=>i.teacher)).size;
     const pending=locationIssues();
-    const caption=[count ? count+(count===1?' professor com impedimento':' professores com impedimento') : 'Nenhum impedimento identificado nos cadastros',
+    const periodOffers=db.offers.filter(o=>o.period===period);
+    const ruleIssues=Core.practiceRuleIssues(periodOffers);
+    const pairs=Core.practiceRotationPairs(periodOffers);
+    const caption=[count ? count+(count===1?' professor com impedimento':' professores com impedimento') : ruleIssues.length?'':'Nenhum impedimento identificado nos cadastros',
+        ruleIssues.length?ruleIssues.length+' pendência(s) de regras práticas':'',
         pending.length ? pending.length+(pending.length===1?' oferta sem local definido':' ofertas sem local definido') : '',
         lastDiagnosis?'Diagnóstico da busca disponível':''].filter(Boolean).join(' · ');
     return '<details class="semester-summary"><summary><strong>Visão do semestre · '+esc(period)+'</strong><span>'+esc(caption)+'</span></summary>'+
         teacherIssues.map(i=>'<div class="semester-item"><strong>'+esc(name('teachers',i.teacher))+'</strong>'+teacherIssueCard(i)+'</div>').join('')+
+        ruleIssues.map(i=>'<div class="semester-item"><strong>Impedimento · '+esc(name('subjects',periodOffers.find(o=>o.id===i.offer)!.subject))+'</strong><p>'+esc(i.reason)+'</p><button type="button" data-review-offer="'+esc(i.offer)+'">Revisar oferta</button></div>').join('')+
+        pairs.map(([a,b])=>{
+            const lessons=current?.lessons.filter(l=>l.offer===a.id||l.offer===b.id)||[];
+            const practices=lessons.filter(l=>Core.lessonKind(l)==='practice');
+            const valid=practices.length===4 && [a,b].every(o=>[1,2].every(s=>practices.filter(l=>l.offer===o.id&&l.practiceSession===s&&l.length===2).length===1)) && !Core.hardIssues(db,lessons).length;
+            return '<div class="semester-item"><strong>Rodízio · '+esc(name('subjects',a.subject)+' / '+name('subjects',b.subject))+'</strong><p>'+(!current?'A verificar na geração.':valid?'Verificado: P1 com P1 e P2 com P2, em blocos consecutivos.':'Pendência: revise a alternativa ou gere outra.')+'</p><p>Metade A: '+esc(name('subjects',a.subject))+' P1 + '+esc(name('subjects',b.subject))+' P2. Metade B: '+esc(name('subjects',b.subject))+' P1 + '+esc(name('subjects',a.subject))+' P2.</p><button type="button" data-review-offer="'+esc(a.id)+'">Revisar rodízio</button></div>';
+        }).join('')+
         pending.map(({o,labels})=>'<div class="semester-item"><strong>Atenção · '+esc(name('subjects',o.subject))+'</strong><p>Local pendente: '+esc(labels.join(' e '))+'. A geração continua disponível.</p><button type="button" data-review-offer="'+esc(o.id)+'">Revisar oferta</button></div>').join('')+
         (current?'<div class="semester-item"><strong>Alternativa · '+esc(current.name)+'</strong>'+(alternativeIssues.length?alternativeIssues.map(x=>'<p>'+esc(x)+'</p>').join(''):'<p>Cargas e conflitos de horário conferidos.</p>')+'</div>':'')+
         (lastDiagnosis?'<section class="semester-item"><strong>Última tentativa · '+esc(lastDiagnosis.label)+'</strong>'+lastDiagnosis.reasons.map(r=>'<p>'+esc(r)+'</p>').join('')+'</section>':'')+
@@ -871,7 +882,7 @@ function renderList() {
                     ? '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(Core.offerTeacherLabel(db,x))+'</strong></div><div><span>SALA</span><strong>'+esc(x.room === null ? 'Sem sala definida' : x.room ? name('rooms',x.room) : 'Automática')+'</strong></div></div>'+
                       chips([x.load+' aulas semanais','Vespertina (13:00–18:20)'])
                     : '<div class="record-card-pair"><div><span>PROFESSOR</span><strong>'+esc(Core.offerTeacherLabel(db,x))+'</strong></div><div><span>TURMA</span><strong>'+esc(name('cohorts',x.cohort))+'</strong></div></div>'+
-                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),...(x.room === null ? ['Sem sala definida'] : x.room ? [name('rooms',x.room)] : []),x.load+' aulas semanais',...(x.practiceLoad?[Core.offerLoads(x).normal+' normais',x.practiceLoad+' práticas',...(x.practiceAfternoon?['Práticas à tarde']:[]),...(x.splitPractice?['Turma dividida']:[]),...(x.practiceRoom === null ? ['Sem laboratório definido'] : x.practiceRoom ? [name('rooms',x.practiceRoom)] : [])]:[]),'Matutina (07:30–12:40)']);}
+                      chips([(cohort?cohort.stage+'º semestre':'Semestre não encontrado'),...(x.room === null ? ['Sem sala definida'] : x.room ? [name('rooms',x.room)] : []),x.load+' aulas semanais',...(x.practiceLoad?[Core.offerLoads(x).normal+' normais',x.practiceLoad+' práticas',...(x.practiceAfternoon?['Práticas à tarde']:[]),...(x.splitPractice?['Turma dividida']:[]),...(x.rotationPartner?['Rodízio com '+name('subjects',db.offers.find(o=>o.id===x.rotationPartner)?.subject||'')]:[]),...(x.practiceRoom === null ? ['Sem laboratório definido'] : x.practiceRoom ? [name('rooms',x.practiceRoom)] : [])]:[]),'Matutina (07:30–12:40)']);}
             else if('available' in x){subtitle='Professor · '+period;badge='<span class="record-chip chip-ok">'+x.available.filter(Boolean).length+' horários</span>';
                 const subjects=[...new Set(db.offers.filter(o=>Core.offerTeachers(o).includes(x.id)&&o.period===period).map(o=>name('subjects',o.subject)))];
                 body='<div class="record-card-label">DISCIPLINAS MINISTRADAS</div>'+(subjects.length?chips(subjects):'<p class="muted">Sem ofertas neste período.</p>')+
@@ -970,6 +981,8 @@ function edit(id: string | null) {
     if (page === 'offers') {
         const isAft = Boolean(x.afternoon);
         const roomItems = db.rooms.map(r => ({ id: r.id, name: Core.roomLabel(r) }));
+        const partners=db.offers.filter(o=>o.id!==x.id&&o.period===(x.period||period)&&o.splitPractice&&(!o.rotationPartner||o.rotationPartner===x.id))
+            .map(o=>({id:o.id,name:name('subjects',o.subject)+' · '+name('cohorts',o.cohort)+(o.practiceAfternoon?' · Tarde':' · Manhã')}));
         html += offerChoice('subject', 'Disciplina', db.subjects.map(s => ({ id: s.id, name: Core.subjectLabel(s), sortName: s.name })), x.subject)
             + offerChoice('teacher', 'Professor', db.teachers, x.teacher)
             + `<label class="offer-check"><input type="checkbox" id="offer-add-teacher" ${x.secondTeacher ? 'checked' : ''}> Adicionar segundo professor</label><div id="offer-second-wrap">${offerChoice('secondTeacher', 'Segundo professor', [{id:'',name:'Selecione'}, ...db.teachers], x.secondTeacher || '')}</div>`
@@ -980,6 +993,8 @@ function edit(id: string | null) {
             + `<label class="offer-check" id="offer-practice-toggle"><input type="checkbox" name="hasPractice" id="offer-has-practice" ${x.practiceLoad?'checked':''}> Possui aulas práticas</label>
               <div id="offer-practice-fields"><label>Aulas práticas semanais (50 minutos)<input name="practiceLoad" type="number" min="1" max="30" step="1" value="${esc(x.practiceLoad||2)}"></label>
               <label class="offer-check"><input type="checkbox" name="splitPractice" ${x.splitPractice?'checked':''}> Dividir turma em duas partes</label>
+              <p id="offer-practice-rule" role="status" class="muted"></p>
+              <div id="offer-rotation-fields"><label>Rodízio obrigatório com<select name="rotationPartner">${options([{id:'',name:'Nenhum — prática independente'},...partners],x.rotationPartner||'')}</select></label><p class="muted">P1 com P1 e P2 com P2 em blocos consecutivos do mesmo dia. Escolha uma oferta da mesma turma e turno.</p></div>
               <label class="offer-check"><input type="checkbox" name="practiceAfternoon" ${x.practiceAfternoon?'checked':''}> Forçar aulas práticas à tarde</label>
               ${offerChoice('practiceRoom', 'Laboratório', [{id:'',name:'Automático'},{id:'@none',name:'Sem laboratório definido'},...roomItems], x.practiceRoom === null ? '@none' : x.practiceRoom || '', false)}
               <p class="muted">Conte todos os períodos ministrados pelo professor, inclusive as repetições para a outra metade.</p></div>
@@ -1028,6 +1043,12 @@ function edit(id: string | null) {
             $('#offer-practice-fields').style.display=enabled?'':'none';
             $('#offer-practice-fields').querySelectorAll<HTMLInputElement|HTMLSelectElement>('input,select').forEach(el=>el.disabled=!enabled);
             practice.required=enabled;
+            const divided=enabled&&$<HTMLInputElement>('[name=splitPractice]').checked;
+            const partner=$<HTMLSelectElement>('[name=rotationPartner]');
+            $('#offer-rotation-fields').hidden=!divided;
+            $('#offer-rotation-fields').style.display=divided?'':'none';
+            partner.disabled=!divided;
+            $('#offer-practice-rule').textContent=divided?(Number(practice.value)===4?'P1: 100 min · P2: 100 min.':'Cada P1 e P2 exige 100 min. Informe 4 períodos práticos; a carga atual não atende à regra.'):'';
             normal.min=enabled?'0':'1';
             $('#offer-load-title').textContent=isAft?'Aulas semanais de 50 minutos':'Aulas normais semanais (50 minutos)';
             $('#offer-load-total').textContent='Total: '+(Number(normal.value)+(enabled?Number(practice.value):0))+' períodos semanais';
@@ -1036,6 +1057,7 @@ function edit(id: string | null) {
         $('#offer-has-practice').onchange=togglePractice;
         $<HTMLInputElement>('[name=load]').oninput=togglePractice;
         $<HTMLInputElement>('[name=practiceLoad]').oninput=togglePractice;
+        $<HTMLInputElement>('[name=splitPractice]').onchange=togglePractice;
         toggleOfferShift();togglePractice();
     }
     $<HTMLDialogElement>('#editor').showModal();
@@ -1098,7 +1120,25 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     x.load=normal+practical;
     if(practical){x.practiceLoad=practical;x.splitPractice=f.has('splitPractice');x.practiceAfternoon=f.has('practiceAfternoon');x.practiceRoom=f.get('practiceRoom') === '@none' ? null : String(f.get('practiceRoom')||'');}
     x.period = old?.period || period;
-    if(old && (old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || !!old.practiceAfternoon!==!!x.practiceAfternoon || (old.practiceRoom === undefined ? '' : old.practiceRoom)!==(x.practiceRoom === undefined ? '' : x.practiceRoom) || (old.room === undefined ? '' : old.room)!==x.room || !!old.afternoon!==!!x.afternoon)){
+    if(x.splitPractice && practical!==4){
+        $('#error').textContent='Informe 4 períodos práticos: P1 e P2 têm 100 minutos cada.';return;
+    }
+    if(x.splitPractice && f.get('rotationPartner')) x.rotationPartner=String(f.get('rotationPartner'));
+    const previousPartner=old?.rotationPartner;
+    if(previousPartner && previousPartner!==x.rotationPartner){
+        const p=n.offers.find(o=>o.id===previousPartner);
+        if(p?.rotationPartner===x.id) delete p.rotationPartner;
+    }
+    if(x.rotationPartner){
+        const p=n.offers.find(o=>o.id===x.rotationPartner);
+        if(!p || (p.rotationPartner&&p.rotationPartner!==x.id)){
+            $('#error').textContent='Oferta parceira indisponível. Escolha outra.';return;
+        }
+        p.rotationPartner=x.id;
+        const issue=Core.practiceRuleIssues([...n.offers.filter(o=>o.id!==x.id),x]).find(i=>i.offer===x.id||i.offer===p.id);
+        if(issue){$('#error').textContent=issue.reason;return;}
+    }
+    if(old && (old.rotationPartner!==x.rotationPartner || old.load!==x.load || (old.practiceLoad||0)!==practical || !!old.splitPractice!==!!x.splitPractice || !!old.practiceAfternoon!==!!x.practiceAfternoon || (old.practiceRoom === undefined ? '' : old.practiceRoom)!==(x.practiceRoom === undefined ? '' : x.practiceRoom) || (old.room === undefined ? '' : old.room)!==x.room || !!old.afternoon!==!!x.afternoon)){
         const affected=n.plans.filter(p=>p.lessons.some(l=>l.offer===x.id));
         if(affected.length){
           const before=Core.offerLoads(old),after=Core.offerLoads(x);

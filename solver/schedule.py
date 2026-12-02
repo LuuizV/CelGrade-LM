@@ -28,6 +28,7 @@ def build(data, diagnosis=None):
     preferences = []
     block_phase = {}
     assumptions = {}
+    offer_assumptions = {}
 
     def place(o, lesson, v):
         shift = int(bool(o.get("afternoon") or lesson.get("practiceAfternoon")))
@@ -48,15 +49,20 @@ def build(data, diagnosis=None):
                 groups[shift, o["cohort"], s].append((v, session, o["subject"]))
 
     for lesson in fixed:
+        if lesson["length"] != 2 or lesson["slot"] % 2:
+            return None
         place(offers[lesson["offer"]], lesson, model.new_constant(1))
     for oid, o in offers.items():
         required_offer = None
         if diagnosis is not None:
             required_offer = model.new_bool_var("")
             assumptions[required_offer.index] = oid
+            offer_assumptions[oid] = required_offer
             model.add_assumption(required_offer)
         teacher = teachers[o["teacher"]]
         practice = o.get("practiceLoad", 0)
+        if o.get("splitPractice") and practice != 4:
+            return None
         tasks = [("normal", None, o["load"] - practice, o.get("room", ""))]
         sessions = (1, 2) if o.get("splitPractice") else (None,)
         tasks.extend(("practice", s, practice // len(sessions), o.get("practiceRoom", "")) for s in sessions)
@@ -68,14 +74,12 @@ def build(data, diagnosis=None):
                 l["length"] for l in fixed
                 if l["offer"] == oid and l.get("kind", "normal") == kind and l.get("practiceSession") == session
             )
-            if remaining < 0 or (session is None and remaining % 2):
+            if remaining < 0 or remaining % 2:
                 return None
             if not remaining:
                 continue
             preferred = required or cohorts.get(o.get("cohort"), {}).get("room")
             counts = [(2, remaining // 2)]
-            if remaining % 2:
-                counts.append((1, 1))
             for length, count in counts:
                 if not count:
                     continue
@@ -116,6 +120,36 @@ def build(data, diagnosis=None):
                         split = diagnosis["split"].setdefault(oid, [set(), 0, bool(shift)])
                         split[0].update(start // 2 for start in starts)
                         split[1] += count
+
+    # Rodízios explícitos: P1 com P1, P2 com P2, blocos consecutivos.
+    for oid, o in offers.items():
+        partner = o.get("rotationPartner")
+        if not partner:
+            continue
+        p = offers.get(partner)
+        if (not p or partner == oid or p.get("rotationPartner") != oid or
+            not o.get("splitPractice") or not p.get("splitPractice") or
+            not o.get("cohort") or o["cohort"] != p["cohort"] or
+            o["subject"] == p["subject"] or o["teacher"] == p["teacher"] or
+            (o.get("practiceRoom") and o.get("practiceRoom") == p.get("practiceRoom")) or
+            bool(o.get("practiceAfternoon")) != bool(p.get("practiceAfternoon"))):
+            return None
+        if oid > partner:
+            continue
+        shift = 30 if o.get("practiceAfternoon") else 0
+        guards = [offer_assumptions[oid], offer_assumptions[partner]] if diagnosis is not None else []
+        for start in range(0, 30, 2):
+            i = shift + start
+            for session in (1, 2):
+                constraint = model.add(sum(occupancy[oid, "practice", session, i]) ==
+                                       sum(occupancy[partner, "practice", session, i]))
+                if guards:
+                    constraint.only_enforce_if(guards)
+            adjacent = [shift + j for j in (start-2, start+2) if 0 <= j < 30 and j//6 == start//6]
+            constraint = model.add(sum(occupancy[oid, "practice", 1, i]) <=
+                                   sum(v for j in adjacent for v in occupancy[oid, "practice", 2, j]))
+            if guards:
+                constraint.only_enforce_if(guards)
 
     for values in resources.values():
         model.add_at_most_one(values)

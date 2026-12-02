@@ -98,7 +98,7 @@ test('práticas: duas metades podem compartilhar horários, terceira e teoria n�
  const d=C.demo();d.offers=d.offers.slice(0,2);
  for(const o of d.offers){o.practiceLoad=4;o.splitPractice=true;}
  const a={id:'a',offer:'o1',day:2,slot:2,length:2,room:'r1',locked:false,kind:'practice',practiceSession:1};
- const b={...a,id:'b',offer:'o2',room:'r2',slot:3,length:1};
+ const b={...a,id:'b',offer:'o2',room:'r2'};
  assert.deepEqual(C.hardIssues(d,[a,b]),[]);
  assert(C.hardIssues(d,[a,{...b,kind:'normal'}]).some(x=>x.includes('Choque na turma')));
  assert(C.hardIssues(d,[a,b,{...b,id:'c'}]).some(x=>x.includes('mais de duas')));
@@ -164,10 +164,10 @@ test('práticas: conflitos por período para três disciplinas distintas, turma 
  const d=C.demo();d.offers=d.offers.slice(0,2);
  d.rooms.push({id:'r3',name:'Laboratório C',available:Array(30).fill(1)});
  d.teachers.push({id:'t3',name:'Professor C',available:Array(30).fill(1)});
- d.offers.push({id:'o4',subject:'s3',teacher:'t3',cohort:'c1',period:'2027.1',load:2});
+ d.offers.push({id:'o4',subject:'s3',teacher:'t3',cohort:'c1',period:'2027.1',load:4});
  for(const o of d.offers){o.practiceLoad=o.load;o.splitPractice=true;}
  const a={id:'a',offer:'o1',day:2,slot:2,length:2,room:'r1',kind:'practice',locked:false,practiceSession:1};
- const b={...a,id:'b',offer:'o2',room:'r2',slot:3,length:1};
+ const b={...a,id:'b',offer:'o2',room:'r2'};
  const third={...b,id:'c',offer:'o4',room:'r3'};
  assert.deepEqual(C.hardIssues(d,[a,b]),[]);
  assert(C.hardIssues(d,[a,b,third]).some(x=>x.includes('mais de duas')));
@@ -191,23 +191,25 @@ test('a geração rejeita carga normal ímpar, prática integral ímpar e cadead
  assert.throws(()=>C.generate(d,period,base,2),/aula avulsa fixada/);
 });
 
-test('práticas de 50 minutos preservam a carga em blocos duplos diferentes',()=>{
+test('P1 e P2 exigem 100 minutos e backups antigos continuam legíveis',()=>{
  const d=C.demo(),o=d.offers[0],period=d.periods[0];d.offers=[o];d.graduates=[];
  Object.assign(o,{load:2,practiceLoad:2,splitPractice:true});
+ C.validate(d);
+ assert.throws(()=>C.generate(d,period,undefined,2),/100 minutos/);
+ Object.assign(o,{load:4,practiceLoad:4});
  const p=C.generate(d,period,undefined,2);
- assert.deepEqual(p.lessons.map(l=>l.length),[1,1]);
+ assert.deepEqual(p.lessons.map(l=>l.length),[2,2]);
  assert.equal(new Set(p.lessons.map(l=>[l.day,C.practiceBlock(l)].join(':'))).size,2);
- const sameBlock=[{...p.lessons[0],day:0,slot:0},{...p.lessons[1],day:0,slot:1}];
+ const sameBlock=[{...p.lessons[0],day:0,slot:0},{...p.lessons[1],day:0,slot:0}];
  assert(C.hardIssues(d,sameBlock).some(x=>x.includes('blocos duplos diferentes')));
- const targetSlot=p.lessons[0].slot^1;
- assert(C.move(d,p,p.lessons[1].id,p.lessons[0].day,targetSlot,p.lessons[1].room).red.length);
+ assert(C.move(d,p,p.lessons[1].id,p.lessons[0].day,p.lessons[0].slot,p.lessons[1].room).red.length);
 });
 
 test('rodízio usa P1 com P1 e P2 com P2 e preserva o cadeado',()=>{
  const d=C.demo(); d.offers=d.offers.slice(0,2);
  for(const [i,o] of d.offers.entries()){
-   Object.assign(o,{practiceLoad:2,load:2,splitPractice:true,practiceRoom:d.rooms[i].id});
-   d.teachers.find(t=>t.id===o.teacher).available=Array.from({length:30},(_,s)=>Number(s===0||s===2));
+   Object.assign(o,{practiceLoad:4,load:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
+   d.teachers.find(t=>t.id===o.teacher).available=Array.from({length:30},(_,s)=>Number(s<4));
  }
  const p=C.generate(d,d.periods[0],undefined,12);
  const sections=[0,2].map(slot=>p.lessons.filter(l=>l.slot===slot).map(l=>l.practiceSession));
@@ -233,7 +235,7 @@ test('excluir uma sala preserva ofertas e outras alternativas e permite restaura
  assert(impact.some(i=>i.includes(p.name)));
 });
 
-test('pendências docentes consideram duplas, sessões avulsas, turno e professor principal',()=>{
+test('pendências docentes consideram duplas completas, turno e professor principal',()=>{
  const d=C.demo(), t=d.teachers[0],o=d.offers[0],period=o.period;
  d.offers=[o]; o.load=8; o.secondTeacher=d.teachers[1].id;
  t.available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
@@ -242,10 +244,31 @@ test('pendências docentes consideram duplas, sessões avulsas, turno e professo
  assert.equal(read().length,1);assert.match(read()[0].reasons[0],/Déficit: 1/);
  assert.deepEqual(C.semesterTeacherIssues(d,'2028.1'),[]);
  t.available[7]=1;assert.deepEqual(read(),[]);
- o.practiceAfternoon=true;o.load=10;o.practiceLoad=2;o.splitPractice=true;
+ o.practiceAfternoon=true;o.load=12;o.practiceLoad=4;o.splitPractice=true;
  t.afternoonAvailable=Array(30).fill(0);t.afternoonAvailable[0]=t.afternoonAvailable[1]=1;
- assert.equal(read()[0].afternoon,true);assert.match(read()[0].reasons[0],/distintos/);
+ assert.equal(read()[0].afternoon,true);assert.match(read()[0].reasons[0],/Déficit: 1/);
  t.available[7]=0;assert.equal(read().length,2);
- t.available[7]=1;t.afternoonAvailable[1]=0;t.afternoonAvailable[2]=1;
+ t.available[7]=1;t.afternoonAvailable[2]=t.afternoonAvailable[3]=1;
  assert.deepEqual(read(),[]);
+});
+
+test('rodízio obrigatório não aceita dias distintos, práticas independentes continuam possíveis',()=>{
+ const d=C.demo(),period=d.periods[0];d.offers=d.offers.slice(0,2);d.graduates=[];
+ for(const [i,o] of d.offers.entries()){
+   Object.assign(o,{load:4,practiceLoad:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
+   d.teachers[i].available=Array.from({length:30},(_,s)=>Number(s>=i*6&&s<i*6+4));
+ }
+ assert.throws(()=>C.generate(d,period,undefined,10),/Não existe grade viável|Limite de busca/);
+ for(const o of d.offers)delete o.rotationPartner;
+ assert.equal(C.generate(d,period,undefined,10).lessons.length,4);
+});
+test('mover isoladamente uma sessão do rodízio acusa quebra; exclusão desvincula parceira',()=>{
+ const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates=[];
+ for(const [i,o] of d.offers.entries())Object.assign(o,{load:4,practiceLoad:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
+ const p=C.generate(d,d.periods[0],undefined,8),l=p.lessons[0];
+ assert.deepEqual(C.hardIssues(d,p.lessons),[]);
+ assert(C.move(d,p,l.id,(l.day+1)%5,l.slot,l.room).red.some(s=>s.includes('Rodízio')));
+ const next=C.previewDeletion(d,'offers',d.offers[0].id).next;
+ assert.equal(next.offers[0].rotationPartner,undefined);
+ C.validate(next);
 });

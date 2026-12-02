@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation, isSplitPractice,
+import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation,
     roomLabel, shiftTimes, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -80,8 +80,8 @@ export function validateCandidate(db: DB, plan: Plan, fixed: Lesson[]) {
     }
     for (const lesson of plan.lessons) {
         const offer = db.offers.find(o => o.id === lesson.offer)!;
-        if (lesson.length !== 2 && !isSplitPractice(offer,lesson))
-            throw Error('O motor devolveu uma aula avulsa fora de uma prática dividida.');
+        if (lesson.length !== 2)
+            throw Error('O motor devolveu uma aula avulsa; todas as sessões exigem 100 minutos.');
         const required = offerLocation(offer,lessonKind(lesson));
         if (required === null ? lesson.room !== '' : !lesson.locked && !lesson.room || !!required && lesson.room !== required)
             throw Error('A grade não respeita uma sala obrigatória.');

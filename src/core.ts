@@ -62,6 +62,8 @@ export type Offer = {
   /** Ausente em ofertas antigas: toda a carga é normal. */
   practiceLoad?: number;
   splitPractice?: boolean;
+  /** Parceira de rodízio obrigatório (vínculo recíproco). */
+  rotationPartner?: string;
   practiceRoom?: string | null;
   practiceAfternoon?: boolean;
   /** Quando true, a oferta pertence à grade vespertina (13:00–18:20). Ausente ou false = matutina. */
@@ -99,12 +101,54 @@ export function offerLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
   return { normal: o.load - practice, practice };
 }
+/** Regras de geração; a leitura de backups antigos não é bloqueada. */
+export function practiceRuleIssues(offers: Offer[]) {
+  const issues: {offer: string; reason: string}[]=[];
+  for (const o of offers) {
+    if (o.splitPractice && o.practiceLoad!==4)
+      issues.push({offer:o.id,reason:'Informe 4 períodos práticos: P1 e P2 precisam de 100 minutos cada.'});
+    if (!o.rotationPartner) continue;
+    const p=offers.find(a=>a.id===o.rotationPartner);
+    if (!p || p.id===o.id || p.rotationPartner!==o.id || !o.splitPractice || !p.splitPractice ||
+        !o.cohort || o.cohort!==p.cohort || o.period!==p.period || o.subject===p.subject ||
+        partIsAfternoon(o,'practice')!==partIsAfternoon(p,'practice'))
+      issues.push({offer:o.id,reason:'Rodízio inválido: escolha outra disciplina com prática dividida na mesma turma, período e turno.'});
+    else if (o.teacher===p.teacher || (!!o.practiceRoom && o.practiceRoom===p.practiceRoom))
+      issues.push({offer:o.id,reason:'Rodízio exige professores principais e laboratórios distintos.'});
+  }
+  return issues;
+}
+export function practiceRotationPairs(offers: Offer[]): [Offer,Offer][] {
+  const invalid=new Set(practiceRuleIssues(offers).map(i=>i.offer));
+  return offers.flatMap((o): [Offer,Offer][] => {
+    const p=offers.find(a=>a.id===o.rotationPartner);
+    return p && p.rotationPartner===o.id && o.id<p.id && !invalid.has(o.id) && !invalid.has(p.id) ? [[o,p]] : [];
+  });
+}
+export function rotationScheduleIssues(d: DB, lessons: Lesson[], focus?: Set<string>): string[] {
+  const issues: string[]=[];
+  for (const [a,b] of practiceRotationPairs(d.offers)) {
+    const ls=lessons.filter(l=>(l.offer===a.id||l.offer===b.id)&&lessonKind(l)==='practice');
+    if (focus && !ls.some(l=>focus.has(l.id))) continue;
+    const title=[a,b].map(o=>d.subjects.find(s=>s.id===o.subject)?.name||o.subject).join(' / ');
+    for (const session of [1,2]) {
+      const x=ls.find(l=>l.offer===a.id&&l.practiceSession===session);
+      const y=ls.find(l=>l.offer===b.id&&l.practiceSession===session);
+      if (x&&y&&(x.day!==y.day||x.slot!==y.slot||x.length!==2||y.length!==2))
+        issues.push('Rodízio '+title+': as duas P'+session+' devem coincidir no mesmo bloco de 100 minutos.');
+    }
+    const first=ls.filter(l=>l.practiceSession===1), second=ls.filter(l=>l.practiceSession===2);
+    if (first.some(x=>second.some(y=>x.day!==y.day||Math.abs(x.slot-y.slot)!==2)))
+      issues.push('Rodízio '+title+': P1 e P2 devem ocupar blocos consecutivos no mesmo dia.');
+  }
+  return issues;
+}
 /** Condições necessárias da agenda do docente, antes de combinar salas, turmas e cadeados. */
 export function semesterTeacherIssues(db: DB, period: string) {
   const issues: {teacher: string; afternoon: boolean; offers: string[]; reasons: string[]}[] = [];
   const offers = db.offers.filter(o => o.period === period);
   for (const teacher of db.teachers) for (const afternoon of [false,true]) {
-    let doubles=0, singles=0;
+    let doubles=0;
     const linked = new Set<string>(), reasons: string[]=[];
     for (const o of offers.filter(o=>o.teacher===teacher.id)) {
       const loads=offerLoads(o);
@@ -113,27 +157,21 @@ export function semesterTeacherIssues(db: DB, period: string) {
         linked.add(o.id);
         const sessions = kind==='practice' && o.splitPractice ? 2 : 1;
         const load=loads[kind]/sessions;
-        if (sessions===1 && load%2) reasons.push((db.subjects.find(s=>s.id===o.subject)?.name || o.subject)+' tem carga ímpar para aulas em duplas.');
+        const title=db.subjects.find(s=>s.id===o.subject)?.name || o.subject;
+        if (sessions===2 && loads[kind]!==4) {
+          reasons.push(title+': P1 e P2 exigem 100 minutos cada (4 períodos práticos no total).');
+          continue;
+        }
+        if (load%2) reasons.push(title+' tem carga ímpar para aulas em duplas.');
         doubles+=Math.floor(load/2)*sessions;
-        singles+=(load%2)*sessions;
       }
     }
     if (!linked.size) continue;
     const slots=afternoon ? teacherAfternoonAvailable(teacher) : teacher.available;
-    let complete=0, usable=0;
-    for (let i=0;i<30;i+=2) {
-      if (slots[i] && slots[i+1]) complete++;
-      if (slots[i] || slots[i+1]) usable++;
-    }
+    let complete=0;
+    for (let i=0;i<30;i+=2) if (slots[i] && slots[i+1]) complete++;
     const available=slots.filter(Boolean).length;
-    const periods=doubles*2+singles;
     if (doubles>complete) reasons.push('Blocos de 100 minutos exigidos: '+doubles+'. Com '+available+' períodos marcados, há '+complete+' duplas completas. Déficit: '+(doubles-complete)+'.');
-    else if (periods>available) reasons.push('As ofertas exigem '+periods+' períodos de 50 minutos. Disponíveis: '+available+'. Faltam '+(periods-available)+'.');
-    else if (singles) {
-      // As duas sessões avulsas da mesma oferta devem ocupar duplas distintas.
-      const needed=doubles+Math.max(2,singles/2);
-      if (usable<needed) reasons.push('As ofertas precisam de '+needed+' blocos distintos para acomodar P1 e P2. Há '+usable+' com algum período disponível. Déficit: '+(needed-usable)+'.');
-    }
     if (reasons.length) issues.push({teacher:teacher.id,afternoon,offers:[...linked],reasons});
   }
   return issues;
@@ -146,9 +184,13 @@ export function validateDoubleBlocks(d: DB, offers: Offer[], fixed: Lesson[]) {
     if (normal % 2) issues.push(title(o) + ': ' + normal + ' períodos normais. Informe uma quantidade par.');
     if (!o.splitPractice && practice % 2) issues.push(title(o) + ': informe uma quantidade par de períodos práticos.');
   }
+  for (const issue of practiceRuleIssues(offers)) {
+    const offer=offers.find(o=>o.id===issue.offer)!;
+    issues.push(title(offer)+': '+issue.reason);
+  }
   for (const lesson of fixed) {
     const offer = offers.find(o => o.id === lesson.offer);
-    if (lesson.length !== 2 && !(offer && isSplitPractice(offer, lesson))) {
+    if (lesson.length !== 2) {
       issues.push((offer ? title(offer) : 'Oferta') + ': há uma aula avulsa fixada. Retire o cadeado antes de gerar.');
     }
   }
@@ -180,6 +222,7 @@ export function isSplitPractice(o: Offer, l: Lesson): boolean {
 export function canShareCohort(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean {
   return a.cohort === b.cohort && a.subject !== b.subject &&
     a.teacher !== b.teacher && (!la.room || !lb.room || la.room !== lb.room) &&
+    (!a.rotationPartner && !b.rotationPartner || a.rotationPartner===b.id && b.rotationPartner===a.id) &&
     isSplitPractice(a, la) && isSplitPractice(b, lb) &&
     !!la.practiceSession && la.practiceSession === lb.practiceSession;
 }
@@ -237,6 +280,10 @@ export function previewDeletion(db: DB, kind: RecordKind, id: string) {
     impact.push('Retirar disciplina das pendências de '+g.name+' · '+g.period);
   }
   next.offers=next.offers.filter(o=>!removed.has(o.id));
+  for (const o of next.offers) if (o.rotationPartner && removed.has(o.rotationPartner)) {
+    delete o.rotationPartner;
+    impact.push('Desvincular rodízio: '+offerName(o));
+  }
   if (kind!=='offers') {
     const index=next[kind].findIndex(x=>x.id===id);
     next[kind].splice(index,1);
@@ -408,6 +455,8 @@ export function validate(d: DB) {
     const practical = o.practiceLoad ?? 0;
     if (!Number.isInteger(practical) || practical < 0 || practical > o.load)
       validationError(local,'Aulas práticas','Carga prática inválida.', 'Informe uma quantidade entre zero e a carga total.');
+    if (o.rotationPartner !== undefined && (typeof o.rotationPartner !== 'string' || !o.rotationPartner))
+      validationError(local,'Rodízio','Identificador de oferta parceira inválido.', 'Revise a oferta.');
     if (o.splitPractice !== undefined && typeof o.splitPractice !== 'boolean')
       validationError(local,'Divisão de turma','Marcação inválida.', 'Marque ou desmarque a divisão.');
     if (o.splitPractice && (practical === 0 || practical % 2 !== 0))
@@ -507,6 +556,8 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
       issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': aula dupla fora de um bloco permitido.');
     const afternoon = lessonIsAfternoon(o, a);
+    if (isSplitPractice(o,a) && (a.length!==2 || !a.practiceSession) && (!focus || focus.has(a.id)))
+      issues.add((d.subjects.find(s=>s.id===o.subject)?.name || o.subject)+': P1 e P2 exigem um bloco de 100 minutos cada.');
     if (lessonKind(a) === 'practice' && (isAfternoon(o) || afternoon !== partIsAfternoon(o, 'practice')) && (!focus || focus.has(a.id)))
       issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) + ': prática fora do turno configurado. Regenere a grade.');
     const teacherAvail = afternoon ? teacherAfternoonAvailable(t) : t.available;
@@ -544,15 +595,18 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
         issues.add('Choque na turma: mais de duas aulas simultâneas em '+lessonWhen(l.day,l.slot+k)+'.');
     }
   }
+  for (const issue of rotationScheduleIssues(d,lessons,focus)) issues.add(issue);
   return [...issues];
 }
 export function completeness(d: DB, p: Plan) {
-  return d.offers.filter(o => o.period === p.period).flatMap(o => {
+  const offers=d.offers.filter(o=>o.period===p.period);
+  const rules=practiceRuleIssues(offers).map(i=>(d.subjects.find(s=>s.id===offers.find(o=>o.id===i.offer)?.subject)?.name || 'Oferta')+': '+i.reason);
+  return [...rules,...offers.flatMap(o => {
     const given = p.lessons.filter(l => l.offer === o.id).reduce((n, l) => n + l.length, 0);
     const difference = o.load - given;
     const actualPractice = p.lessons.filter(l => l.offer === o.id && lessonKind(l) === 'practice').reduce((n,l) => n+l.length,0);
     const expected = offerLoads(o);
-    const sessionMismatch = o.splitPractice && actualPractice===expected.practice && p.lessons.some(l=>l.offer===o.id&&l.practiceSession!==undefined) && [1,2].some(session=>p.lessons.filter(l=>l.offer===o.id&&l.practiceSession===session).reduce((n,l)=>n+l.length,0)!==expected.practice/2);
+    const sessionMismatch = o.splitPractice && actualPractice===expected.practice && [1,2].some(session=>{const ls=p.lessons.filter(l=>l.offer===o.id&&lessonKind(l)==='practice'&&l.practiceSession===session);return ls.length!==1||ls[0].length!==2;});
     if (!difference && actualPractice === expected.practice && !sessionMismatch) return [];
     const target = isAfternoon(o)
       ? ('Vespertina' + (o.room ? ' · ' + (d.rooms.find(r => r.id === o.room)?.name || 'Sala') : ''))
@@ -566,7 +620,7 @@ export function completeness(d: DB, p: Plan) {
       ['práticas', expected.practice - actualPractice]
     ] as const).filter(([,delta]) => delta !== 0).map(([kind,delta]) =>
       title + ': ' + (delta > 0 ? 'faltam ' : 'há a mais ') + Math.abs(delta) + ' aulas ' + kind + '.');
-  });
+  })];
 }
 function lessonBitMask(l: Lesson): number { return ((1 << l.length) - 1) << (l.day * 6 + l.slot); }
 function lessonMask60(l: Lesson, afternoon: boolean): bigint {
@@ -925,6 +979,14 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
               if (!o || o.cohort !== task.o.cohort || !isSplitPractice(o,l) ||
                   Number(lessonIsAfternoon(o,l)) !== task.shift) return false;
               const day = Math.floor(ch.start / 6), slot = ch.start % 6;
+              if (task.o.rotationPartner===o.id || (task.o.rotationPartner && o.id===task.o.id)) {
+                if (l.practiceSession===task.session && o.id!==task.o.id)
+                  return l.day!==day||l.slot!==slot;
+                if (l.practiceSession!==task.session)
+                  return l.day!==day||Math.abs(l.slot-slot)!==2;
+              }
+              if (o.id!==task.o.id && (o.rotationPartner||task.o.rotationPartner) && (lessonBitMask(l)&ch.mask)!==0)
+                return true;
               return (l.practiceSession && l.practiceSession !== task.session && l.day === day &&
                   practiceBlock(l) === practiceBlock({slot})) ||
                 (o.subject === task.o.subject && (lessonBitMask(l) & ch.mask) !== 0);

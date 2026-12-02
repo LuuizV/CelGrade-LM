@@ -170,10 +170,10 @@ test('limite de 30 aulas vespertinas por sala é validado', () => {
 test('forçar somente as práticas à tarde preserva turno, sala, disponibilidade e exportação', () => {
   const d = baseDB();
   const o = { id: 'o1', subject: 's1', teacher: 't2', cohort: 'c1', period: d.periods[0],
-    room: 'r1', practiceRoom: 'r2', load: 4, practiceLoad: 2, splitPractice: true, practiceAfternoon: true };
+    room: 'r1', practiceRoom: 'r2', load: 6, practiceLoad: 4, splitPractice: true, practiceAfternoon: true };
   d.offers = [o];
   d.teachers[1].available = Array.from({length: 30}, (_, slot) => Number(slot < 2));
-  d.teachers[1].afternoonAvailable = Array.from({length: 30}, (_, slot) => Number(slot === 0 || slot === 2));
+  d.teachers[1].afternoonAvailable = Array.from({length: 30}, (_, slot) => Number(slot < 4));
   const plan = Core.generate(d, d.periods[0], undefined, 5);
   const theory = plan.lessons.find(l => Core.lessonKind(l) === 'normal');
   const practices = plan.lessons.filter(l => Core.lessonKind(l) === 'practice');
