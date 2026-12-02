@@ -32,6 +32,7 @@ def build(data, diagnosis=None):
     assignments = {}
     preferences = []
     block_phase = {}
+    offer_blocks = defaultdict(list)
     assumptions = {}
     offer_assumptions = {}
     practice_start = {oid: model.new_int_var(0, 60, "") for oid, o in offers.items()
@@ -49,6 +50,8 @@ def build(data, diagnosis=None):
                 model.add(boundary >= week_slot + lesson["length"]).only_enforce_if(v)
             else:
                 model.add(boundary <= week_slot).only_enforce_if(v)
+        for path in ([session] if session else [1, 2] if o.get("splitPractice") else [None]):
+            offer_blocks[o["id"], shift, path, start].append(v)
         if session is not None:
             key = (shift, o["cohort"], start // 2)
             if key not in block_phase:
@@ -164,6 +167,12 @@ def build(data, diagnosis=None):
                                    sum(v for j in adjacent for v in occupancy[oid, "practice", 2, j]))
             if guards:
                 constraint.only_enforce_if(guards)
+
+    for (oid, shift, path, start), values in list(offer_blocks.items()):
+        if start % 6 < 4:
+            following = offer_blocks.get((oid, shift, path, start + 2))
+            if following:
+                model.add_at_most_one(values + following)
 
     for values in resources.values():
         model.add_at_most_one(values)

@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.7.1 — Blocos da mesma oferta
+
+### Corrigido
+- O gerador e a edição impedem quatro aulas consecutivas da mesma oferta para o mesmo grupo de alunos.
+
 ## 1.7.0 — Ordem das aulas e movimentos da grade
 
 ### Adicionado

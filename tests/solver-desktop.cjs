@@ -74,6 +74,31 @@ async function testWheelDrag(win, store) {
     }
 }
 
+async function testConsecutiveBlocks(win, store) {
+    const db = demo();
+    db.revision = store.read().revision;
+    db.offers = [db.offers[0]];
+    db.graduates = [];
+    db.teachers[0].available = Array.from({length:30}, (_, slot) => Number(slot < 4));
+    store.save(db);
+    await win.loadFile(path.join(appRoot, 'web/index.html'));
+    const js = code => win.webContents.executeJavaScript(code);
+    await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+    await js("document.querySelector('#generate').click(); true");
+    await waitFor(() => js("document.querySelector('#generation-followup')?.textContent.includes('Não existe grade')"));
+    assert.equal(store.read().plans.length, 0);
+    const separated = store.read();
+    separated.teachers[0].available[4] = separated.teachers[0].available[5] = 1;
+    store.save(separated);
+    await win.loadFile(path.join(appRoot, 'web/index.html'));
+    await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+    await js("document.querySelector('#generate').click(); true");
+    await waitFor(() => store.read().plans.length > 0);
+    const lessons = store.read().plans[0].lessons;
+    assert.deepEqual(lessons.map(l => [l.day,l.slot]).sort(), [[0,0],[0,4]]);
+    await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
+}
+
 async function run() {
     const db = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : demo();
     const period = db.periods[0];
@@ -220,6 +245,7 @@ async function run() {
             await js("document.querySelector('[data-page=schedule]').click();true");
             assert(await js("!document.querySelector('.semester-summary').textContent.includes('Última tentativa') && !document.querySelector('.semester-count')"));
             assert.equal(read().plans.length, 0);
+            await testConsecutiveBlocks(win, store);
             await testWheelDrag(win, store);
         }
     } finally {

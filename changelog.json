@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.7.1",
+    "date": "2026-12-02",
+    "title": "Blocos da mesma oferta",
+    "changes": {
+      "Corrigido": ["O gerador e a edição impedem quatro aulas consecutivas da mesma oferta para a mesma turma ou metade em um dia."]
+    }
+  },
+  {
     "version": "1.7.0",
     "date": "2026-12-02",
     "title": "Ordem das aulas e movimentos da grade",

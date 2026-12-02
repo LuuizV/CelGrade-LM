@@ -543,6 +543,11 @@ export function validate(d: DB) {
   }
 }
 function overlap(a: Lesson, b: Lesson) { return a.day === b.day && a.slot < b.slot + b.length && b.slot < a.slot + a.length; }
+function consecutiveOfferBlocks(a: Pick<Lesson, 'day' | 'slot' | 'length' | 'practiceSession'>,
+    b: Pick<Lesson, 'day' | 'slot' | 'length' | 'practiceSession'>): boolean {
+  return a.day === b.day && a.length === 2 && b.length === 2 && Math.abs(a.slot - b.slot) === 2 &&
+    (!a.practiceSession || !b.practiceSession || a.practiceSession === b.practiceSession);
+}
 function weeklySlot(day: number, slot: number, afternoon: boolean) {
   return day * 12 + Number(afternoon) * 6 + slot;
 }
@@ -586,6 +591,9 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkS
             ': todas as aulas teóricas devem terminar antes da primeira prática.');
       }
       if (afternoon !== otherAfternoon) continue;
+      if (a.offer === b.offer && consecutiveOfferBlocks(a, b))
+        issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) +
+          ': a mesma oferta não pode ter quatro aulas consecutivas no mesmo dia.');
       if (splitBlockConflict(o, a, ob, b))
         issues.add('Práticas P1 e P2 da mesma turma precisam ficar em blocos duplos diferentes.');
       if (!overlap(a, b)) continue;
@@ -1021,8 +1029,12 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
             const day = Math.floor(ch.start / 6), slot = ch.start % 6;
             const start = weeklySlot(day, slot, Boolean(task.shift));
             if (lessons.some(l => {
-              if (l.offer !== task.o.id || lessonKind(l) === task.kind) return false;
-              const other = weeklySlot(l.day, l.slot, lessonIsAfternoon(task.o, l));
+              if (l.offer !== task.o.id) return false;
+              const afternoon = lessonIsAfternoon(task.o, l);
+              if (afternoon === Boolean(task.shift) &&
+                  consecutiveOfferBlocks(l, {day, slot, length: task.length, practiceSession: task.session})) return true;
+              if (lessonKind(l) === task.kind) return false;
+              const other = weeklySlot(l.day, l.slot, afternoon);
               return task.kind === 'normal' ? start + task.length > other : other + l.length > start;
             })) return false;
             if (task.c < 0) return true;
