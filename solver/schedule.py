@@ -243,7 +243,7 @@ def add_objective(problem, data):
                 model.add_max_equality(after, occupied[i + 1:])
                 model.add_min_equality(gap, [before, after, occupied[i].Not()])
                 gaps.append(gap)
-    total_load = sum(o["load"] for o in offers.values())
+    total_load = sum(sum(offer_loads(o)) for o in offers.values())
     gap_weight = total_load + 1
     practice_weight = gap_weight * (len(gaps) + 1)
     subject_weight = practice_weight * (len(simultaneous) + 1)
