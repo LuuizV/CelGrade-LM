@@ -159,4 +159,385 @@
       ],
       "Melhorado": [
         "Verificação de carga por tipo, quadro, PDF e análise de sessões dos formandos.",
-        "Novo ícone de jasmim 
+        "Novo ícone de jasmim com seis tamanhos para Windows.",
+        "Verificação visual da grade e exportação de PDF no ambiente Electron."
+      ]
+    }
+  },
+  {
+    "version": "0.9.8",
+    "date": "2026-11-25",
+    "title": "Grade vespertina, código de disciplinas e exclusão de períodos",
+    "changes": {
+      "Grade vespertina": [
+        "Adicionada opção Vespertina (13:00–18:20) no cadastro de ofertas, vinculada à sala sem exigir turma.",
+        "Adicionada geração, visualização e exportação em PDF da Grade Vespertina junto às demais grades quando houver ofertas à tarde.",
+        "Adicionada disponibilidade vespertina configurável para professores, mantendo salas sempre disponíveis à tarde."
+      ],
+      "Cadastros e períodos": [
+        "Adicionada opção de excluir períodos letivos com ponto de recuperação automático.",
+        "Adicionado campo de código único no cadastro de disciplinas."
+      ]
+    }
+  },
+  {
+    "version": "0.9.7",
+    "date": "2026-10-31",
+    "title": "Identidade visual fiel e quadro mais compacto",
+    "changes": {
+      "Identidade": [
+        "Logotipo lateral corrigido para reproduzir a arte do jasmim aprovada.",
+        "Ícones padronizados com transparência limpa e melhor definição no Windows.",
+        "Jasmim maior na barra superior, alinhado ao lema."
+      ],
+      "Quadro de horários": [
+        "Indicadores compactos no topo dos controles de geração, com detalhes expansíveis das janelas.",
+        "Avisos e pendências da grade movidos para imediatamente abaixo dos controles.",
+        "Aulas travadas com borda reforçada, cadeado maior e selo Travada, sem alterar as cores das disciplinas."
+      ]
+    }
+  },
+  {
+    "version": "0.9.6",
+    "date": "2026-10-31",
+    "title": "Jasmim integrado e navegação mais fluida",
+    "changes": {
+      "Interface": [
+        "Novo logotipo completo na barra lateral, com o LM discreto e folhagem sob o nome.",
+        "Barra superior com apenas o ícone do jasmim e o lema, sem duplicar a marca.",
+        "Transições entre abas mais suaves, sem repetir animações ao editar horários.",
+        "Botões do atualizador padronizados."
+      ],
+      "Períodos letivos": [
+        "Gerenciamento em uma única página com seletor de período em uso, cadastro e listagem de semestres.",
+        "Período ativo lembrado entre reinicializações no mesmo computador."
+      ],
+      "Windows": [
+        "Ícone do jasmim aplicado ao executável, instalador e atalhos.",
+        "Instalação silenciosa após confirmação e backup, seguida da reinicialização do aplicativo."
+      ]
+    }
+  },
+  {
+    "version": "0.9.5",
+    "date": "2026-10-31",
+    "title": "Identidade Jasmim e interface mais leve",
+    "changes": {
+      "Interface": [
+        "Estilo institucional mais claro e equilibrado, com cartões neutros e verde reservado aos destaques.",
+        "Grandes títulos repetidos removidos, com títulos semânticos preservados para acessibilidade.",
+        "Lema realocado ao lado do nome do aplicativo na barra superior.",
+        "Notificações maiores, centralizadas, com estado visual e botão para fechar."
+      ],
+      "Formandos": [
+        "Painel expansível simplificado sem gráficos, com ícone de formatura restaurado.",
+        "Lista individual de compatibilidade e pendências mantida."
+      ],
+      "Identidade": [
+        "Jasmim adicionado de maneira discreta à marca do CelGrade LM.",
+        "Dedicatória à Celina explica brevemente o simbolismo do jasmim."
+      ]
+    }
+  },
+  {
+    "version": "0.9.4",
+    "date": "2026-10-31",
+    "title": "Painel dos formandos e cartões responsivos",
+    "changes": {
+      "Quadro de horários": [
+        "Indicadores gerais separados do painel dos formandos, que pode ser recolhido.",
+        "Gráficos de barras e pizza com demanda real por disciplina entre os formandos ativos.",
+        "Janelas nas turmas com explicação breve e detalhes por dia, horário e turma.",
+        "Seletor de alternativas refinado para preservar a bolinha de status."
+      ],
+      "Cadastros": [
+        "Cartões acadêmicos compactos para formandos, ofertas de disciplinas e professores.",
+        "Busca nas listas em cartões e disponibilidade semanal dos professores."
+      ],
+      "Interface": [
+        "Melhor aproveitamento de tela maximizada e centralização da página Sobre.",
+        "Layout adaptado a monitores grandes e janelas menores, respeitando a acessibilidade."
+      ]
+    }
+  },
+  {
+    "version": "0.9.3",
+    "date": "2026-10-31",
+    "title": "Melhorias de usabilidade e organização",
+    "changes": {
+      "Cadastros": [
+        "Módulo obrigatório junto ao nome da sala; descrição removida do formulário.",
+        "Colunas específicas e etiquetas compactas nas listas de salas, professores, turmas, ofertas e formandos."
+      ],
+      "Horários": [
+        "Semestres informados nas confirmações de choque entre disciplinas.",
+        "Botão Permitir choque de horários e controles do quadro alinhados."
+      ],
+      "Interface": [
+        "Notificações flutuantes sem deslocar a tela e rolagem abaixo da barra superior.",
+        "Animações discretas em páginas, tabelas, botões e formulários.",
+        "Botão de atualização alinhado à direita no cartão.",
+        "Histórico de versões dividido em seções de leitura mais clara."
+      ]
+    }
+  },
+  {
+    "version": "0.9.2",
+    "date": "2026-10-31",
+    "title": "Fluxos integrados e cadastros mais organizados",
+    "changes": {
+      "Atualizações": [
+        "Consultar e baixar atualizações sem janelas externas; ações integradas ao Histórico de atualizações.",
+        "Progresso do download com barra, porcentagem, tamanho e velocidade; instalação depende de confirmação e backup."
+      ],
+      "Salas": [
+        "Campo de módulo com texto livre, sem sugestões, separado do nome da sala.",
+        "Listagem com colunas próprias para sala, módulo e disponibilidade; nomes antigos compatíveis e normalizados."
+      ],
+      "Alternativas": [
+        "Controle compacto para excluir uma ou todas as alternativas do período, com confirmação e histórico."
+      ],
+      "Interface": [
+        "Confirmações com janela interna ao CelGrade LM e botões claros, incluindo exceções no quadro."
+      ]
+    }
+  },
+  {
+    "version": "0.9.1",
+    "date": "2026-10-31",
+    "title": "PDF mais limpo, branco e legível",
+    "changes": {
+      "Impressão": [
+        "A página inteira do PDF passa a ter fundo branco, sem tom esverdeado nas margens.",
+        "Aulas com dois períodos voltam a ser exibidas em ambas as linhas, sem o texto 'dupla'.",
+        "Cartões coloridos maiores, textos de disciplinas, professores e salas mais legíveis.",
+        "Tabela acadêmica ampliada para aproveitar melhor o A4 horizontal, com intervalo discreto entre blocos.",
+        "Cabeçalho e títulos reorganizados para impressão, preservando a visualização normal do aplicativo."
+      ]
+    }
+  },
+  {
+    "version": "0.9.0",
+    "date": "2026-10-31",
+    "title": "Quadro de horários e PDF aprimorados",
+    "changes": {
+      "Interface": [
+        "Removido o rodapé repetitivo em todas as telas.",
+        "Notificações do topo agora desaparecem automaticamente; dicas durante arraste permanecem.",
+        "Restaurado o botão de excluir alternativa, separado das edições, e renomear permanece em Geração.",
+        "Desfazer movimento disponível em cada turma e opções visuais de aulas à tarde desativadas até definir horários.",
+        "Alternativas identificadas com cores verde, amarelo e vermelho conforme sua condição."
+      ],
+      "Agendamento": [
+        "Nome padrão agora inclui período letivo e hora da criação sem segundos.",
+        "Avisos explicam se sala ou professor não está habilitado no cadastro ou está ocupado por outra disciplina."
+      ],
+      "PDF": [
+        "Documento próprio para impressão A4, com cabeçalho único e tabelas por turma, professor ou formando.",
+        "Cores das disciplinas preservadas, sala e professor visíveis e rótulo 'dupla' removido."
+      ]
+    }
+  },
+  {
+    "version": "0.8.5",
+    "date": "2026-10-31",
+    "title": "Mensagens claras sobre conflitos e pendências",
+    "changes": {
+      "Melhorias": [
+        "Pendências dos formandos citam pelo nome as disciplinas que se sobrepõem na grade.",
+        "Mensagens mais curtas e naturais, sem horários detalhados, termos internos ou instruções de correção.",
+        "Avisos de conflitos de professores, salas, turmas e cargas semanais escritos em linguagem simples.",
+        "Prévia do arraste com título claro e aviso logo abaixo, integrados em um único cartão sem sobreposição."
+      ]
+    }
+  },
+  {
+    "version": "0.8.4",
+    "date": "2026-10-31",
+    "title": "Validação precisa dos dados acadêmicos",
+    "changes": {
+      "Melhorias": [
+        "Erros de cadastros identificam o registro e o campo que precisam de correção.",
+        "Erros de aula referenciam disciplina, grade, dia e horário quando disponíveis.",
+        "Mensagens de disponibilidade informam dia e intervalo; erros de carga apresentam a soma das ofertas envolvidas.",
+        "Mensagens estruturadas não recebem textos genéricos duplicados."
+      ]
+    }
+  },
+  {
+    "version": "0.8.3",
+    "date": "2026-10-30",
+    "title": "Ícones, avisos de erro e interação na grade",
+    "changes": {
+      "Melhorias": [
+        "Cadeados SVG de cor uniforme com animação discreta, sem depender de emojis do sistema.",
+        "Dicas sobre movimentação novamente próximas ao ponteiro, ajustadas às bordas da janela.",
+        "Mensagens de erro com contexto, motivo e orientação de correção."
+      ],
+      "Correções": [
+        "Estados do menu lateral não perdem a cor selecionada quando o mouse passa sobre os ícones."
+      ]
+    }
+  },
+  {
+    "version": "0.8.2",
+    "date": "2026-10-30",
+    "title": "Iconografia refinada e indicadores do quadro",
+    "changes": {
+      "Visual": [
+        "Ícones da navegação, ações e cadastros redesenhados em SVG com espessura uniforme e melhor significado visual.",
+        "Quadro de horários apresenta cartões com ícones próprios para aulas semanais, formandos atendidos, blocos fixos e janelas nas turmas.",
+        "Melhorados alinhamento, contraste e disposição responsiva dos indicadores."
+      ],
+      "Correções": [
+        "Botão de adicionar passa a utilizar o ícone de adição em vez do símbolo de geração de alternativas."
+      ]
+    }
+  },
+  {
+    "version": "0.8.1",
+    "date": "2026-10-30",
+    "title": "Ícones vetoriais consistentes",
+    "changes": {
+      "Visual": [
+        "Ícones de traço fino em SVG para navegação, cadastros e ações, substituindo caracteres e emojis.",
+        "Cadeados e marca do aplicativo harmonizados com a identidade verde e dourada."
+      ]
+    }
+  },
+  {
+    "version": "0.8.0",
+    "date": "2026-10-29",
+    "title": "Identidade institucional e grade mais legível",
+    "changes": {
+      "Visual": [
+        "Paleta verde e dourada, barra de título verde e navegação com ícones.",
+        "Disciplinas com cores suaves, seleção destacada e aulas fixas identificadas.",
+        "Comandos agrupados por geração, edição e exportação.",
+        "Formandos em lista expansível e diagnósticos em destaque.",
+        "Cadastros e formulários com melhor espaçamento e ações de edição e exclusão distintas.",
+        "Feedback do destino em painel fixo separado da grade, sem encobrir aulas."
+      ]
+    }
+  },
+  {
+    "version": "0.7.1",
+    "date": "2026-10-29",
+    "title": "Nova página Sobre",
+    "changes": {
+      "Melhorias": [
+        "Página Sobre redesenhada, com destaque para os desenvolvedores, o incentivo do professor e a dedicatória à Celina.",
+        "Textos do incentivo ao projeto e da dedicatória atualizados."
+      ],
+      "Correções": [
+        "Nome de Marcus Vinicius Magalhães França Filho exibido sem letras maiúsculas."
+      ]
+    }
+  },
+  {
+    "version": "0.7.0",
+    "date": "2026-10-29",
+    "title": "Interface mais limpa e créditos",
+    "changes": {
+      "Novidades": [
+        "Verificação e instalação de atualizações dentro dos detalhes da versão.",
+        "Botão da versão vermelho com exclamação quando há atualização disponível.",
+        "Nova aba Sobre com desenvolvedores, incentivo do professor e dedicatória à Celina."
+      ],
+      "Melhorias": [
+        "Removido o menu padrão do Electron.",
+        "Aviso de destino acima do arraste e prévia compacta da disciplina."
+      ]
+    }
+  },
+  {
+    "version": "0.6.0",
+    "date": "2026-10-29",
+    "title": "Troca de sala pelo botão direito",
+    "changes": {
+      "Novidades": [
+        "Clique com o botão direito na aula para alterar a sala sem mudar o horário ou a turma.",
+        "A troca verifica disponibilidade e conflitos de todo o bloco, inclusive aulas duplas, e pode ser desfeita.",
+        "O atalho Shift+F10 também abre a troca de sala."
+      ],
+      "Melhorias": [
+        "Removida a opção global Sala de destino. Arrastar uma aula mantém sua sala."
+      ],
+      "Correções": [
+        "Datas das versões 0.2 e 0.3 corrigidas para 19/10/2026.",
+        "Falha no download da atualização permite tentar novamente, mesmo quando não há evento de erro do atualizador."
+      ]
+    }
+  },
+  {
+    "version": "0.5.0",
+    "date": "2026-10-29",
+    "title": "Histórico de versões e novidades ao atualizar",
+    "changes": {
+      "Novidades": [
+        "Clique no número da versão, no canto inferior esquerdo, para consultar o histórico de mudanças.",
+        "Na primeira abertura após atualizar, o aplicativo apresenta as novidades e correções ainda não vistas.",
+        "O histórico fica disponível mesmo sem internet."
+      ],
+      "Melhorias": [
+        "As novidades são agrupadas por versão e categoria, da mais recente para a mais antiga.",
+        "Ao fechar as novidades, o aplicativo registra a leitura neste computador e não repete o aviso na próxima abertura.",
+        "Se você pular versões, poderá consultar todas as mudanças desde a última versão vista."
+      ],
+      "Correções": [
+        "O painel de atualização não aparece mais na impressão ou no PDF.",
+        "O número exibido no canto passa a acompanhar automaticamente a versão do instalador."
+      ]
+    }
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-10-29",
+    "title": "Instalador e atualizações pelo GitHub",
+    "changes": {
+      "Novidades": [
+        "Instalador para Windows com consulta de novas versões ao abrir.",
+        "Confirmação antes de baixar a atualização e antes de reiniciar para instalar.",
+        "Botão para verificar atualizações manualmente.",
+        "Backup JSON antes da instalação; falha no backup impede a instalação."
+      ],
+      "Melhorias": [
+        "O aplicativo continua disponível sem internet.",
+        "A instalação fica bloqueada enquanto houver geração, salvamento ou edição aberta."
+      ]
+    }
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-10-19",
+    "title": "Geração, recuperação e edição da grade",
+    "changes": {
+      "Melhorias": [
+        "Gerador compara até seis alternativas e prioriza o atendimento dos formandos.",
+        "Recuperação dos últimos 30 salvamentos, incluindo o estado anterior à restauração de um backup.",
+        "Movimentação por clique ou arraste, com escolha da sala destino.",
+        "Cancelamento da busca e renomeação de alternativas.",
+        "PDF indica rascunho quando existem conflitos ou carga horária incompleta."
+      ],
+      "Correções": [
+        "Pendências antigas de formandos deixam de causar alertas em movimentos sem relação com elas.",
+        "É possível corrigir uma aula mesmo quando há outro conflito independente na grade."
+      ]
+    }
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-10-19",
+    "title": "CelGrade LM para desktop",
+    "changes": {
+      "Novidades": [
+        "Aplicativo para Windows com dados locais em SQLite e backup JSON.",
+        "Cadastros de salas, professores, disciplinas, turmas, ofertas e formandos.",
+        "Separação entre etapa do curso e período letivo.",
+        "Geração de alternativas de grade com aulas fixas e verificação de conflitos.",
+        "Edição manual com bloqueios vermelhos e conflitos de formandos em amarelo, mediante confirmação.",
+        "Exportação de grades em PDF."
+      ]
+    }
+  }
+]
