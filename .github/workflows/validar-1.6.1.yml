@@ -1,0 +1,87 @@
+name: Validar compatibilidade e exportação 1.6.1
+on:
+  push:
+    branches: [codex/celgrade-1.6.1]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r solver/requirements.txt
+      - run: npm ci
+      - run: npm run build:solver
+      - run: npm test
+      - run: npm run test:solver
+      - run: node tests/benchmark-generator.cjs
+      - run: node tests/legacy-backup.cjs
+      - run: node scripts/generate-icon.cjs
+      - run: npm run test:visual
+      - name: Renderizar PDF
+        shell: powershell
+        run: .\tests\visual-pdf.ps1
+      - run: npm run package:win
+      - name: Verificar instalação
+        shell: powershell
+        run: .\tests\windows-install.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: documentos-e-capturas
+          path: visual-check/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows-1.6.1
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          if-no-files-found: error
+  word:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libreoffice-writer poppler-utils
+      - run: node tests/word-fixture.cjs
+      - run: libreoffice -env:UserInstallation=file:///tmp/celgrade-lo --headless --convert-to pdf --outdir visual-check visual-check/grade.docx visual-check/teacher.docx visual-check/graduate.docx
+      - run: |
+          pdfinfo visual-check/grade.pdf
+          pdftotext -layout visual-check/grade.pdf visual-check/grade.txt
+          grep -q 'Estatística' visual-check/grade.txt
+          grep -q 'APII' visual-check/grade.txt
+          grep -q 'Sábado' visual-check/grade.txt
+          grep -q 'DCET-0723' visual-check/grade.txt
+          pdftotext -layout visual-check/teacher.pdf visual-check/teacher.txt
+          pdftotext -layout visual-check/graduate.pdf visual-check/graduate.txt
+          grep -q 'Ana Oliveira' visual-check/teacher.txt
+          grep -q 'Estatística' visual-check/graduate.txt
+          test "$(pdfinfo visual-check/teacher.pdf | awk '/^Pages:/ {print $2}')" = 2
+          test "$(pdfinfo visual-check/graduate.pdf | awk '/^Pages:/ {print $2}')" = 1
+          test "$(pdfinfo visual-check/grade.pdf | awk '/^Pages:/ {print $2}')" = 1
+          pdftoppm -jpeg -scale-to 1200 -singlefile visual-check/grade.pdf visual-check/word
+          base64 -w 6000 visual-check/word.jpg | awk '{printf "PREVIEW word %04d %s\n",NR-1,$0}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validacao-word
+          path: visual-check/

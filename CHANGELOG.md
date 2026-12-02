@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.6.1 — Compatibilidade de dados e legibilidade
+
+- Compatibilidade de práticas divididas antigas sem regravar ofertas ou grades existentes.
+- Retirada de interpretação nominal de salas e exemplos embutidos; período inicial dinâmico.
+- Centralização individual de práticas no PDF e fontes maiores no PDF e Word.
+
 ## 1.6.0 — Carga prática por aluno e revisão do quadro
 
 - Busca de disciplinas nos formandos e fechamento de janelas pelo ×.

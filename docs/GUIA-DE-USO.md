@@ -23,7 +23,7 @@ Siga esta ordem sugerida:
 
 **Conceitos diferentes:** uma *disciplina* pode ter mais de uma *oferta*; a *turma* representa uma etapa do curso; o *período letivo* representa o semestre do ano. O formando precisa de uma oferta compatível por disciplina, e não de todas as ofertas da mesma disciplina.
 
-A opção **Carregar exemplo** é destinada a testes e substitui os cadastros após confirmação. Não a utilize sobre dados reais sem backup.
+O aplicativo inicia com cadastros vazios; o período sugerido corresponde ao semestre atual. Exemplos de teste não são distribuídos.
 
 ### Ofertas com práticas (matutino)
 
