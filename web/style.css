@@ -702,3 +702,17 @@ body:has(.generation-progress) #cancel-generation { display: none; }
 .record-card[hidden] { display:none; }
 .availability caption { text-align:left; font-size:12px; padding:6px; }
 .availability td.isolated-period { outline:2px dashed #915717; outline-offset:-2px; }
+
+#fields .checks label[hidden] { display:none; }
+.dialog-close,#release-close { font-size:21px; line-height:1; min-height:30px; min-width:30px; padding:3px; }
+.dialog-close { position:absolute; inset:12px 12px auto auto; }
+#edit-title,#room-title,.cel-confirm-head { padding-right:32px; }
+.legacy-load { padding:8px; background:#fff3df; color:#704715; }
+.grid .slot-cards { display:grid; grid-auto-rows:1fr; height:100%; gap:3px; }
+.grid td[data-slot] { height:1px; }
+.grid .slot-cards .lesson { margin:0; }
+.grid .offer-colored { background:hsl(var(--offer-hue) 50% 92%); color:hsl(var(--offer-hue) 46% 22%); border-left-color:hsl(var(--offer-hue) 50% 42%); }
+@media print {
+ .institutional-export .print-grid thead th,.institutional-export .print-grid tbody th,.institutional-export .print-slot-content { text-align:center!important; vertical-align:middle!important; }
+ .institutional-export .print-slot-content { box-sizing:border-box; }
+}

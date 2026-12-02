@@ -130,6 +130,12 @@ function name(kind: 'rooms' | 'teachers' | 'subjects' | 'cohorts', id: string) {
     const item=db[kind].find(x=>x.id===id);
     return item ? (kind==='rooms' ? Core.roomLabel(item as import('./core').Resource) : item.name) : 'Não encontrado';
 }
+function attachDialogClose(dialog: HTMLDialogElement, cancel: HTMLElement) {
+    const close=document.createElement('button');
+    close.type='button'; close.className='dialog-close'; close.textContent='×';
+    close.setAttribute('aria-label','Fechar'); close.onclick=()=>cancel.click();
+    dialog.append(close);
+}
 function confirmInApp(title: string, message: string, action = 'Confirmar', dangerous = false): Promise<boolean> {
     return new Promise(resolve => {
         const dialog=document.createElement('dialog'); dialog.className='cel-confirm'; dialog.setAttribute('aria-label',title);
@@ -143,6 +149,7 @@ function confirmInApp(title: string, message: string, action = 'Confirmar', dang
         dialog.querySelector<HTMLButtonElement>('[data-choice="yes"]')!.onclick=()=>finish(true);
         dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false)});
         dialog.addEventListener('click',e=>{if(e.target===dialog)finish(false)});
+        attachDialogClose(dialog,dialog.querySelector('[data-choice="cancel"]')!);
         document.body.append(dialog);dialog.showModal();
         dialog.querySelector<HTMLButtonElement>('[data-choice="cancel"]')!.focus();
     });
@@ -366,7 +373,7 @@ function pendingLocations() {
             ' · Falta ' + esc(labels.join(' e ')) + '</li>').join('') + '</ul></div></details>';
 }
 function semesterSummary(current: Plan | undefined) {
-    const alternativeIssues=current ? [...Core.hardIssues(db,current.lessons),...Core.completeness(db,current)] : [];
+    const alternativeIssues=current ? Core.planWarnings(db,current) : [];
     const count=new Set(teacherIssues.map(i=>i.teacher)).size;
     const pending=locationIssues();
     const periodOffers=db.offers.filter(o=>o.period===period);
@@ -414,7 +421,7 @@ function renderSchedule() {
             return; const n = Core.demo(); n.revision = db.revision; await save(n); period = db.periods[0]; render(); };
     if (cancelDesktopSearch) showSearchControls();
     if (p) {
-        const q=Core.quality(db,p),reports=Core.graduateReport(db,p),hard=Core.hardIssues(db,p.lessons),missing=Core.completeness(db,p);
+        const q=Core.quality(db,p),reports=Core.graduateReport(db,p),warnings=Core.planWarnings(db,p);
         const gaps=Core.cohortGaps(db,p);
         const attended=reports.filter(g=>g.ok).length;
         $('#schedule-status').innerHTML =
@@ -424,8 +431,8 @@ function renderSchedule() {
           '<details id="gap-details" class="status-gaps"><summary class="status-pill" title="Ver janelas nas turmas">'+navIcons.gaps+'<strong>'+gaps.length+'</strong> janelas <span class="gap-chevron" aria-hidden="true">⌄</span></summary>'+
           '<div class="status-gaps-menu"><p class="muted">Janelas são horários vagos entre duas aulas da mesma turma no mesmo dia. Não são conflitos.</p>'+
           (gaps.length?'<div class="record-chips">'+gaps.map(x=>'<span class="record-chip">'+esc(db.cohorts.find(c=>c.id===x.cohort)?.name||'Turma')+' · '+esc(days[x.day])+' · '+esc(Core.shiftTimes(Boolean(x.afternoon))[x.slot])+'</span>').join('')+'</div>':'<p class="muted">Nenhuma janela nesta alternativa.</p>')+'</div></details>'+pendingLocations()+'</div></div>';
-        $('#schedule-diagnostics').innerHTML = hard.length||missing.length?
-          '<section class="diagnostics" role="status"><h3>⚠ Atenção à grade · '+(hard.length+missing.length)+' aviso(s)</h3>'+[...hard,...missing].map(s=>'<p>'+esc(s)+'</p>').join('')+'</section>':'';
+        $('#schedule-diagnostics').innerHTML = warnings.length?
+          '<section class="diagnostics" role="status"><h3>⚠ Atenção à grade · '+warnings.length+' aviso(s)</h3>'+warnings.map(s=>'<p>'+esc(s)+'</p>').join('')+'</section>':'';
         $('#report').innerHTML =
           '<div class="panel no-print graduate-dashboard"><div class="graduate-dashboard-top"><div class="graduate-title-group"><span class="graduate-title-icon" aria-hidden="true">'+navIcons.attended+'</span><div><h2>Formandos</h2><p class="muted">'+attended+' de '+reports.length+' atendidos · '+(reports.length?Math.round(attended*100/reports.length):0)+'% compatíveis</p></div></div><button id="toggle-graduate-dashboard" type="button" aria-expanded="'+graduateExpanded+'">'+(graduateExpanded?'Recolher':'Expandir')+'</button></div>'+
           '<div id="graduate-dashboard-body" '+(graduateExpanded?'':'hidden')+'>'+ 
@@ -441,6 +448,7 @@ function renderSchedule() {
 }
 // Documento independente da interface: grade limpa para PDF e impressão A4.
 function renderTables() {
+    const hues=offerColors();
     const p = plan();
     if (!p) {
         $('#tables').innerHTML = '<div class="panel empty"><h2>Bem-vinda ao CelGrade LM</h2><p>Cadastre os recursos e as ofertas, ou carregue o exemplo para começar.</p></div>';
@@ -455,11 +463,12 @@ function renderTables() {
         const breakSlot = g.afternoon ? 4 : 2;
         const breakLabel = g.afternoon ? '16:30–16:40 · INTERVALO' : '09:10–09:20 · INTERVALO';
         const shiftKey = g.afternoon ? 'afternoon' : 'morning';
-        return `<article class="panel"><div class="group-heading"><h2>${esc(g.title)} <span class="tag">${period}</span></h2>${mode==='cohort'?`<div class="cohort-actions"><button type="button" data-undo-cohort="${esc(g.id)}" ${hasCohortUndo(g.id)?'':'disabled'}>${navIcons.undo}Desfazer movimento</button></div>`:''}</div>${mode === 'graduate' ? graduateNote(g.id, p) : ''}<div class="print-warning">${[...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)].length ? 'RASCUNHO — esta grade contém conflitos ou cargas incompletas.' : ''}</div><div class="scroll"><table class="grid"><thead><tr><th>Horário</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${slotTimes.map((t, slot) => `${slot === breakSlot ? `<tr class="break"><td colspan="6">${breakLabel}</td></tr>` : ''}<tr><td class="time">${t}</td>${days.map((_, day) => { const ls = g.lessons.filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length); return `<td data-cohort="${mode === 'cohort' ? esc(g.id) : ''}" data-shift="${shiftKey}" data-day="${day}" data-slot="${slot}">${ls.map(l => { const o = db.offers.find(o => o.id === l.offer)!; return `<div class="lesson subject-${subjectTone(o.subject)} ${l.locked ? 'locked' : ''}" tabindex="0" role="button" aria-label="${l.locked ? 'Aula travada. Esta posição será preservada. Botão direito para alterar sala' : 'Selecionar aula; botão direito ou Shift+F10 para alterar sala'}" draggable="${mode === 'cohort' && !l.locked}" data-lesson="${l.id}">${slot === l.slot ? `<button data-lock="${l.id}" title="${l.locked ? 'Destravar aula' : 'Fixar aula'}">${navIcons[l.locked ? 'lock' : 'unlock']}</button>` : ''}<b>${esc(name('subjects', o.subject))}${Core.lessonKind(l)==='practice'?' · Prática':''}</b><small>${esc(Core.offerTeacherLabel(db, o))}<br>${esc(l.room ? name('rooms', l.room) : Core.lessonKind(l) === 'practice' ? 'Sem laboratório definido' : 'Sem sala definida')}</small>${l.locked && slot === l.slot ? '<span class="lesson-lock-badge">Travada</span>' : ''}</div>`; }).join('') || '<div class="free">—</div>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div></article>`;
+        return `<article class="panel"><div class="group-heading"><h2>${esc(g.title)} <span class="tag">${period}</span></h2>${mode==='cohort'?`<div class="cohort-actions"><button type="button" data-undo-cohort="${esc(g.id)}" ${hasCohortUndo(g.id)?'':'disabled'}>${navIcons.undo}Desfazer movimento</button></div>`:''}</div>${mode === 'graduate' ? graduateNote(g.id, p) : ''}<div class="print-warning">${[...Core.hardIssues(db, p.lessons), ...Core.completeness(db, p)].length ? 'RASCUNHO — esta grade contém conflitos ou cargas incompletas.' : ''}</div><div class="scroll"><table class="grid"><thead><tr><th>Horário</th>${days.map(d => `<th>${d}</th>`).join('')}</tr></thead><tbody>${slotTimes.map((t, slot) => `${slot === breakSlot ? `<tr class="break"><td colspan="6">${breakLabel}</td></tr>` : ''}<tr><td class="time">${t}</td>${days.map((_, day) => { const ls = g.lessons.filter(l => l.day === day && slot >= l.slot && slot < l.slot + l.length); return `<td data-cohort="${mode === 'cohort' ? esc(g.id) : ''}" data-shift="${shiftKey}" data-day="${day}" data-slot="${slot}"><div class="slot-cards">${ls.map(l => { const o = db.offers.find(o => o.id === l.offer)!; return `<div class="lesson offer-colored ${l.locked ? 'locked' : ''}" data-offer-hue="${hues.get(o.id)}" tabindex="0" role="button" aria-label="${l.locked ? 'Aula travada. Esta posição será preservada. Botão direito para alterar sala' : 'Selecionar aula; botão direito ou Shift+F10 para alterar sala'}" draggable="${mode === 'cohort' && !l.locked}" data-lesson="${l.id}">${slot === l.slot ? `<button data-lock="${l.id}" title="${l.locked ? 'Destravar aula' : 'Fixar aula'}">${navIcons[l.locked ? 'lock' : 'unlock']}</button>` : ''}<b>${esc(name('subjects', o.subject))}${Core.lessonKind(l)==='practice'?' · Prática':''}</b><small>${esc(Core.offerTeacherLabel(db, o))}<br>${esc(l.room ? name('rooms', l.room) : Core.lessonKind(l) === 'practice' ? 'Sem laboratório definido' : 'Sem sala definida')}</small>${l.locked && slot === l.slot ? '<span class="lesson-lock-badge">Travada</span>' : ''}</div>`; }).join('') || '<div class="free">—</div>'}</div></td>`; }).join('')}</tr>`).join('')}</tbody></table></div></article>`;
     }).join('') || '<div class="panel">Nenhum registro para esta visualização.</div>';
     $('#tables').insertAdjacentHTML('beforeend', ExportModel.html(ExportModel.buildModel(db,p,ExportModel.isView(mode)?mode:'cohort')));
     $$('[data-undo-cohort]').forEach(b => b.onclick = () => undoMove(b.dataset.undoCohort!));
     $$('[data-lesson]').forEach(el => {
+        el.style.setProperty('--offer-hue',el.dataset.offerHue!);
         el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); openRoomEditor(el.dataset.lesson!); };
         el.addEventListener('keydown', e => { if (e.target === el && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) { e.preventDefault(); e.stopPropagation(); openRoomEditor(el.dataset.lesson!); } });
     });
@@ -519,7 +528,10 @@ function renderTables() {
         } };
     });
 }
-function subjectTone(id: string) { let hash = 0; for (const c of id) hash = (hash * 31 + c.charCodeAt(0)) >>> 0; return hash % 6; }
+function offerColors() {
+    // A ordem de cadastro é independente da posição da aula e da alternativa exibida.
+    return new Map(db.offers.map((o,i)=>[o.id,((155+i*137.507764)%360).toFixed(4)]));
+}
 function graduateNote(id: string, p: Plan) { const r = Core.graduateReport(db, p).find(r => r.id === id)!; return `<p class="${r.ok ? 'ok' : 'warning'}">${r.ok ? 'Todas as disciplinas necessárias estão compatíveis.' : esc(r.reasons.join('; '))}${r.limited ? ' Nem todos os horários puderam ser conferidos.' : ''}</p>`; }
 function dropText(r: ReturnType<typeof Core.move>) { return r.red.length ? describeMovement(r.red, 'Quadro de horários') : r.yellow.length ? 'Movimento exige confirmação:\n' + r.yellow.join('\n') : 'Movimento permitido'; }
 function checkDrop(cell: HTMLElement) { const cached = dropCache.get(cell); if (cached)
@@ -584,7 +596,7 @@ async function exportSchedule(format:'pdf'|'docx') {
     if(exporting||busy||saving)return;
     const p=plan();if(!p){notice('Selecione uma grade primeiro.');return;}
     const view=ExportModel.isView(selectedView)?selectedView:'cohort';
-    const issues=[...Core.hardIssues(db,p.lessons),...Core.completeness(db,p)];
+    const issues=Core.planWarnings(db,p);
     exporting=true;
     try{
       if(issues.length&&!await confirmInApp('Exportar grade com pendências',issues.join('\n'),'Exportar rascunho'))return;
@@ -991,19 +1003,26 @@ function edit(id: string | null) {
             + `<div id="offer-room-wrap">${offerChoice('room', 'Sala', [{id:'',name:'Automática'}, {id:'@none',name:'Sem sala definida'}, ...roomItems], x.room === null ? '@none' : x.room || '', false)}</div>`
             + `<label><span id="offer-load-title">Aulas normais semanais (50 minutos)</span><input name="load" type="number" required min="0" max="30" step="1" value="${esc(x.id ? Core.offerLoads(x).normal : 2)}"></label>`
             + `<label class="offer-check" id="offer-practice-toggle"><input type="checkbox" name="hasPractice" id="offer-has-practice" ${x.practiceLoad?'checked':''}> Possui aulas práticas</label>
-              <div id="offer-practice-fields"><label>Aulas práticas semanais (50 minutos)<input name="practiceLoad" type="number" min="1" max="30" step="1" value="${esc(x.practiceLoad||2)}"></label>
+              <div id="offer-practice-fields"><label>Períodos práticos semanais por aluno<input name="practiceLoad" type="number" min="1" max="30" step="1" value="${esc(x.splitPractice ? 2 : x.practiceLoad||2)}"></label>
               <label class="offer-check"><input type="checkbox" name="splitPractice" ${x.splitPractice?'checked':''}> Dividir turma em duas partes</label>
               <p id="offer-practice-rule" role="status" class="muted"></p>
               <div id="offer-rotation-fields"><label>Rodízio obrigatório com<select name="rotationPartner">${options([{id:'',name:'Nenhum — prática independente'},...partners],x.rotationPartner||'')}</select></label><p class="muted">P1 com P1 e P2 com P2 em blocos consecutivos do mesmo dia. Escolha uma oferta da mesma turma e turno.</p></div>
               <label class="offer-check"><input type="checkbox" name="practiceAfternoon" ${x.practiceAfternoon?'checked':''}> Forçar aulas práticas à tarde</label>
               ${offerChoice('practiceRoom', 'Laboratório', [{id:'',name:'Automático'},{id:'@none',name:'Sem laboratório definido'},...roomItems], x.practiceRoom === null ? '@none' : x.practiceRoom || '', false)}
-              <p class="muted">Conte todos os períodos ministrados pelo professor, inclusive as repetições para a outra metade.</p></div>
+              ${x.splitPractice && x.practiceLoad!==4 ? '<p class="legacy-load">Cadastro anterior: '+esc(x.practiceLoad)+' períodos práticos no total. Ao salvar a divisão com 2 por aluno, a oferta passará a 4. As alternativas salvas conservam seus horários.</p>' : ''}</div>
               <p id="offer-load-total" role="status"></p>`
             + `<p class="muted">Oferta para ${period}. Quando "Vespertina" estiver marcada, a disciplina vai para a grade da tarde na sala escolhida, sem vínculo com turma.</p>`;
     }
     if (page === 'graduates')
-        html += `<label><input type="checkbox" name="active" ${x.active !== false ? 'checked' : ''}> Considerar no planejamento de ${period}</label><h3>Disciplinas necessárias</h3><div class="checks">${[...db.subjects].sort((a,b) => alphabetical.compare(a.name,b.name)).map(s => `<label><input type="checkbox" name="subject" value="${s.id}" ${(x.subjects || []).includes(s.id) ? 'checked' : ''}> ${esc(Core.subjectLabel(s))}</label>`).join('')}</div>`;
+        html += `<label><input type="checkbox" name="active" ${x.active !== false ? 'checked' : ''}> Considerar no planejamento de ${period}</label><h3>Disciplinas necessárias</h3><input type="search" id="graduate-subject-search" aria-label="Buscar disciplina por nome ou código" placeholder="Buscar disciplina por nome ou código"><small id="graduate-search-empty" hidden>Nenhuma disciplina encontrada.</small><div class="checks">${[...db.subjects].sort((a,b) => alphabetical.compare(a.name,b.name)).map(s => `<label><input type="checkbox" name="subject" value="${s.id}" ${(x.subjects || []).includes(s.id) ? 'checked' : ''}> ${esc(Core.subjectLabel(s))}</label>`).join('')}</div>`;
     $('#fields').innerHTML = html;
+    const subjectSearch=$<HTMLInputElement>('#graduate-subject-search');
+    if(subjectSearch) subjectSearch.oninput=()=>{
+        const terms=searchable(subjectSearch.value).split(/\s+/).filter(Boolean);
+        const choices=$$('#fields .checks label');
+        for (const choice of choices) choice.hidden=!terms.every(term=>searchable(choice.textContent||'').includes(term));
+        $('#graduate-search-empty').hidden=choices.some(choice=>!choice.hidden);
+    };
     if ($('#all'))
         $('#all').onclick = () => document.querySelectorAll<HTMLInputElement>('[name=available]').forEach(x => x.checked = true);
     if ($('#none'))
@@ -1048,10 +1067,13 @@ function edit(id: string | null) {
             $('#offer-rotation-fields').hidden=!divided;
             $('#offer-rotation-fields').style.display=divided?'':'none';
             partner.disabled=!divided;
-            $('#offer-practice-rule').textContent=divided?(Number(practice.value)===4?'P1: 100 min · P2: 100 min.':'Cada P1 e P2 exige 100 min. Informe 4 períodos práticos; a carga atual não atende à regra.'):'';
+            const perStudent=Number(practice.value);
+            practice.setCustomValidity(divided && perStudent!==2?'Informe 2 períodos práticos por aluno.':'');
+            $('#offer-practice-rule').textContent=divided?(perStudent===2?'P1: 2 períodos · P2: 2 períodos · Total prático da oferta: 4 períodos':'Informe 2 períodos práticos por aluno para formar as duas sessões.'):'';
+
             normal.min=enabled?'0':'1';
             $('#offer-load-title').textContent=isAft?'Aulas semanais de 50 minutos':'Aulas normais semanais (50 minutos)';
-            $('#offer-load-total').textContent='Total: '+(Number(normal.value)+(enabled?Number(practice.value):0))+' períodos semanais';
+            $('#offer-load-total').textContent='Total: '+(Number(normal.value)+(enabled?perStudent*(divided?2:1):0))+' períodos semanais';
         };
         $('#offer-afternoon').onchange = () => {toggleOfferShift();togglePractice();};
         $('#offer-has-practice').onchange=togglePractice;
@@ -1113,7 +1135,7 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     x.cohort = x.afternoon ? '' : f.get('cohort');
     x.room = f.get('room') === '@none' ? null : String(f.get('room') || '');
     const normal=Number(f.get('load'));
-    const practical=!x.afternoon&&f.has('hasPractice')?Number(f.get('practiceLoad')):0;
+    const practical=!x.afternoon&&f.has('hasPractice')?Number(f.get('practiceLoad'))*(f.has('splitPractice')?2:1):0;
     if(!Number.isInteger(normal)||normal<0||!Number.isInteger(practical)||practical<0||(f.has('hasPractice')&&!x.afternoon&&!practical)){
         $('#error').textContent='Informe quantidades inteiras válidas de aulas normais e práticas.';return;
     }
@@ -1121,7 +1143,7 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     if(practical){x.practiceLoad=practical;x.splitPractice=f.has('splitPractice');x.practiceAfternoon=f.has('practiceAfternoon');x.practiceRoom=f.get('practiceRoom') === '@none' ? null : String(f.get('practiceRoom')||'');}
     x.period = old?.period || period;
     if(x.splitPractice && practical!==4){
-        $('#error').textContent='Informe 4 períodos práticos: P1 e P2 têm 100 minutos cada.';return;
+        $('#error').textContent='Informe 2 períodos práticos por aluno. Cada sessão ocupa dois períodos.';return;
     }
     if(x.splitPractice && f.get('rotationPartner')) x.rotationPartner=String(f.get('rotationPartner'));
     const previousPartner=old?.rotationPartner;
@@ -1175,6 +1197,7 @@ else
 catch (err) {
     $('#error').textContent = explainError(err, $('#edit-title').textContent || 'Cadastro');
 } };
+attachDialogClose($<HTMLDialogElement>('#editor'),$('#cancel'));
 $('#cancel').onclick = () => $<HTMLDialogElement>('#editor').close();
 async function deleteAcademicPeriod(target: string) {
     if (saving || busy) return;
@@ -1315,7 +1338,7 @@ async function initReleaseHistory() {
     const newer = (a: string, b: string) => { const aa = a.split('.').map(Number), bb = b.split('.').map(Number); for (let i=0;i<3;i++) { if (aa[i] !== bb[i]) return aa[i] > bb[i]; } return false; };
     const unread = ReleaseHistory.releases.filter(r => seen && /^\d+\.\d+\.\d+$/.test(seen) ? newer(r.version, seen) : r.version === ReleaseHistory.version);
     const dialog = document.createElement('dialog'); dialog.id = 'release-history'; dialog.setAttribute('aria-labelledby', 'release-title');
-    dialog.innerHTML = '<div class="release-heading"><div><small>CELGRADE LM</small><h2 id="release-title">Histórico de atualizações</h2></div><button type="button" id="release-close" aria-label="Fechar histórico">Fechar</button></div><p id="release-intro"></p><div id="release-list"></div><p id="release-error" role="status"></p>';
+    dialog.innerHTML = '<div class="release-heading"><div><small>CELGRADE LM</small><h2 id="release-title">Histórico de atualizações</h2></div><button type="button" id="release-close" aria-label="Fechar histórico">×</button></div><p id="release-intro"></p><div id="release-list"></div><p id="release-error" role="status"></p>';
     const list = dialog.querySelector<HTMLElement>('#release-list')!;
     for (const r of ReleaseHistory.releases) {
         const details = document.createElement('details'); details.className = 'release-entry';
@@ -1378,6 +1401,7 @@ function openRoomEditor(id: string) {
         try { await save(n,'Antes de alterar sala'); const editedOffer=db.offers.find(o=>o.id===lesson.offer); undo.push({plan:previous,cohort:Core.lessonIsAfternoon(editedOffer,lesson)?'__afternoon__':(editedOffer?.cohort||'')}); if(undo.length>30)undo.shift(); dialog.close(); render(); notice('Sala alterada. O horário e a turma foram mantidos.'); }
         catch (error) { status.textContent = explainError(error, 'Quadro de horários — alteração da sala'); status.className='bad'; committing=false; cancel.disabled=false; submit.disabled=false; select.disabled=false; }
     };
+    attachDialogClose(dialog,cancel);
     preview(); dialog.showModal(); select.focus();
 }
 

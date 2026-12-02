@@ -8,7 +8,7 @@ test('worker cancellation preserves original plans',async()=>{const a=await app(
 
 test('room editor keyboard access, failed save, retry and undo',async()=>{const a=await app();try{const {w,$,store}=a;const before=store.read();$('.lesson[data-lesson="b"]').dispatchEvent(new w.KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true}));assert($('#room-editor').open);$('#room-select').value='r2';$('#room-select').dispatchEvent(new w.Event('change'));const original=w.desktop.save;w.desktop.save=async()=>{throw Error('disco cheio')};$('#room-save').click();await tick();assert.deepEqual(store.read(),before);assert($('#room-status').textContent.includes('disco cheio'));w.desktop.save=original;$('#room-save').click();await tick();assert.equal(w.document.querySelector('#room-editor'),null);assert.equal(store.read().plans[0].lessons.find(l=>l.id==='b').room,'r2');$('[data-undo-cohort="c1"]').click();await tick();assert.equal(store.read().plans[0].lessons.find(l=>l.id==='b').room,'r1');}finally{await a.close()}});
 
-test('visual refresh preserves controls and expandable graduate details',async()=>{const a=await app();try{const {$,w,store}=a;const before=store.read();assert.equal(w.document.querySelectorAll('.command-group').length,3);for(const id of ['generate','plans','delete-plan','rename-plan','pdf','view'])assert($('#'+id));const detail=$('.graduate-list details');assert(!detail.open);$('#expand-graduates').click();assert(detail.open);$('#expand-graduates').click();assert(!detail.open);assert.deepEqual(store.read(),before);assert($('.lesson').className.includes('subject-'));}finally{await a.close()}});
+test('visual refresh preserves controls and expandable graduate details',async()=>{const a=await app();try{const {$,w,store}=a;const before=store.read();assert.equal(w.document.querySelectorAll('.command-group').length,3);for(const id of ['generate','plans','delete-plan','rename-plan','pdf','view'])assert($('#'+id));const detail=$('.graduate-list details');assert(!detail.open);$('#expand-graduates').click();assert(detail.open);$('#expand-graduates').click();assert(!detail.open);assert.deepEqual(store.read(),before);assert($('.lesson').className.includes('offer-colored'));}finally{await a.close()}});
 
 test('indicadores da grade e ícones de navegação permanecem acessíveis',async()=>{
  const a=await app();try{
@@ -271,10 +271,10 @@ test('práticas: cadastro mostra total, confirma mudanças e mantém identificad
  assert($('#offer-practice-fields').hidden);
  $('#offer-has-practice').checked=true;$('#offer-has-practice').dispatchEvent(new w.Event('change'));
  assert(!$('#offer-practice-fields').hidden);
- $('input[name="load"]').value='0';$('input[name="practiceLoad"]').value='4';
+ $('input[name="load"]').value='0';$('input[name="practiceLoad"]').value='2';
  $('input[name="practiceLoad"]').dispatchEvent(new w.Event('input'));
+ $('input[name="splitPractice"]').click();
  assert($('#offer-load-total').textContent.includes('4'));
- $('input[name="splitPractice"]').checked=true;
  $('input[name="practiceAfternoon"]').click();
  $('select[name="practiceRoom"]').value='r2';
  const before=store.read();
@@ -453,5 +453,33 @@ test('semestre: filtro, sala pendente, revisão e correção de uma dupla docent
   assert.equal(w.document.querySelector('.semester-count'),null);
   $('[data-page=schedule]').click();assert.match(summary(),/Nenhum impedimento/);
   $('.semester-summary [data-review-offer]').click();assert($('#editor').open);
+ }finally{await a.close();}
+});
+
+test('formandos preservam marcações fora da busca e × cancela edições',async()=>{
+ const a=await app();try {
+  const {$,w,store}=a;
+  $('[data-page=graduates]').click(); $('[data-edit]').click();
+  const search=$('#graduate-subject-search'), boxes=[...w.document.querySelectorAll('input[name=subject]')];
+  boxes.forEach(box=>box.checked=true);
+  search.value='algoritmos';search.dispatchEvent(new w.Event('input'));
+  assert(boxes.some(box=>box.closest('label').hidden));
+  $('#form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+  assert.equal(store.read().graduates[0].subjects.length,boxes.length);
+  $('[data-edit]').click();
+  $('input[name=subject]').checked=false;$('#editor .dialog-close').click();
+  assert.equal(store.read().graduates[0].subjects.length,boxes.length);
+ } finally {await a.close();}
+});
+
+test('reabrir a oferta dividida conserva 2 por aluno e 4 no armazenamento',async()=>{
+ const a=await app(d=>Object.assign(d.offers[0],{load:6,practiceLoad:4,splitPractice:true}));try{
+  const {$,w,store}=a;
+  $('[data-page=offers]').click();
+  for(let i=0;i<2;i++){
+   $('[data-edit=o1]').click();assert.equal($('input[name=practiceLoad]').value,'2');
+   $('#form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await tick();
+   const o=store.read().offers.find(o=>o.id==='o1');assert.equal(o.practiceLoad,4);assert.equal(o.load,6);
+  }
  }finally{await a.close();}
 });

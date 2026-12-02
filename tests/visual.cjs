@@ -33,6 +33,8 @@ async function run(){
  assert.equal(metrics.count,2);assert(metrics.visible&&metrics.separate&&metrics.textFits);assert(metrics.contents.some(x=>x.includes('APII')));assert(metrics.contents.some(x=>x.includes('Estatística')));
  assert(await js("document.querySelector('#print-document .print-kind').textContent.includes('Prática')"));
  assert(await js("document.querySelector('#print-document .print-legend').textContent.includes('APII - Teórica e Prática')"));
+ const colors=await js("Array.from(document.querySelectorAll('td[data-cohort=c1][data-day=\"2\"][data-slot=\"2\"] .lesson'),e=>getComputedStyle(e).backgroundColor)");
+ assert.equal(new Set(colors).size,2);
  await shot('grade');
  await js("window.scrollTo(0,0);document.querySelector('main').scrollTo(0,0);true");await shot('controles');
  await js("document.querySelector('#pdf').click();true");

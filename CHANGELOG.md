@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.6.0 — Carga prática por aluno e revisão do quadro
+
+- Busca de disciplinas nos formandos e fechamento de janelas pelo ×.
+- Carga prática por aluno, avisos por oferta, cores no quadro e centralização do PDF.
+
 ## 1.5.1 — Regras de práticas e rodízios
 
 - P1 e P2 exigem dois períodos de 50 minutos cada.

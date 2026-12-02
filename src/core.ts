@@ -106,7 +106,7 @@ export function practiceRuleIssues(offers: Offer[]) {
   const issues: {offer: string; reason: string}[]=[];
   for (const o of offers) {
     if (o.splitPractice && o.practiceLoad!==4)
-      issues.push({offer:o.id,reason:'Informe 4 períodos práticos: P1 e P2 precisam de 100 minutos cada.'});
+      issues.push({offer:o.id,reason:'Revise a oferta: informe 2 períodos práticos por aluno. P1 e P2 exigem 100 minutos cada.'});
     if (!o.rotationPartner) continue;
     const p=offers.find(a=>a.id===o.rotationPartner);
     if (!p || p.id===o.id || p.rotationPartner!==o.id || !o.splitPractice || !p.splitPractice ||
@@ -540,7 +540,7 @@ export function validate(d: DB) {
   }
 }
 function overlap(a: Lesson, b: Lesson) { return a.day === b.day && a.slot < b.slot + b.length && b.slot < a.slot + a.length; }
-export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): string[] {
+export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkSessionLength=true): string[] {
   const issues = new Set<string>();
   for (let i = 0; i < lessons.length; i++) {
     const a = lessons[i], o = d.offers.find(x => x.id === a.offer);
@@ -556,7 +556,7 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
       issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': aula dupla fora de um bloco permitido.');
     const afternoon = lessonIsAfternoon(o, a);
-    if (isSplitPractice(o,a) && (a.length!==2 || !a.practiceSession) && (!focus || focus.has(a.id)))
+    if (checkSessionLength && isSplitPractice(o,a) && (a.length!==2 || !a.practiceSession) && (!focus || focus.has(a.id)))
       issues.add((d.subjects.find(s=>s.id===o.subject)?.name || o.subject)+': P1 e P2 exigem um bloco de 100 minutos cada.');
     if (lessonKind(a) === 'practice' && (isAfternoon(o) || afternoon !== partIsAfternoon(o, 'practice')) && (!focus || focus.has(a.id)))
       issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) + ': prática fora do turno configurado. Regenere a grade.');
@@ -600,27 +600,33 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>): strin
 }
 export function completeness(d: DB, p: Plan) {
   const offers=d.offers.filter(o=>o.period===p.period);
-  const rules=practiceRuleIssues(offers).map(i=>(d.subjects.find(s=>s.id===offers.find(o=>o.id===i.offer)?.subject)?.name || 'Oferta')+': '+i.reason);
-  return [...rules,...offers.flatMap(o => {
+  const rules=practiceRuleIssues(offers);
+  return offers.flatMap(o => {
     const given = p.lessons.filter(l => l.offer === o.id).reduce((n, l) => n + l.length, 0);
     const difference = o.load - given;
     const actualPractice = p.lessons.filter(l => l.offer === o.id && lessonKind(l) === 'practice').reduce((n,l) => n+l.length,0);
     const expected = offerLoads(o);
-    const sessionMismatch = o.splitPractice && actualPractice===expected.practice && [1,2].some(session=>{const ls=p.lessons.filter(l=>l.offer===o.id&&lessonKind(l)==='practice'&&l.practiceSession===session);return ls.length!==1||ls[0].length!==2;});
-    if (!difference && actualPractice === expected.practice && !sessionMismatch) return [];
+    const sessionMismatch = o.splitPractice && [1,2].some(session=>{const ls=p.lessons.filter(l=>l.offer===o.id&&lessonKind(l)==='practice'&&l.practiceSession===session);return ls.length!==1||ls[0].length!==2;});
+    const reasons=rules.filter(r=>r.offer===o.id).map(r=>r.reason);
+    if (!difference && actualPractice === expected.practice && !sessionMismatch && !reasons.length) return [];
     const target = isAfternoon(o)
       ? ('Vespertina' + (o.room ? ' · ' + (d.rooms.find(r => r.id === o.room)?.name || 'Sala') : ''))
       : (d.cohorts.find(x => x.id === o.cohort)?.name || 'Turma');
     const title = (d.subjects.find(s => s.id === o.subject)?.name || 'Disciplina') + ' (' + target + ')';
-    if (sessionMismatch && !difference && actualPractice===expected.practice) return [title+': revisar a carga das duas sessões práticas.'];
-    if (!expected.practice && !actualPractice)
+    if (sessionMismatch) reasons.push('A alternativa salva precisa de um bloco duplo para cada sessão. Gere outra após revisar a oferta.');
+    if (!expected.practice && !actualPractice && !reasons.length)
       return [title + ': ' + (difference > 0 ? 'faltam ' + difference + ' aulas na grade.' : 'há ' + (-difference) + ' aulas a mais na grade.')];
-    return ([
+    const differences=([
       ['normais', expected.normal - (given - actualPractice)],
       ['práticas', expected.practice - actualPractice]
     ] as const).filter(([,delta]) => delta !== 0).map(([kind,delta]) =>
-      title + ': ' + (delta > 0 ? 'faltam ' : 'há a mais ') + Math.abs(delta) + ' aulas ' + kind + '.');
-  })];
+      (delta > 0 ? 'Faltam ' : 'Há a mais ') + Math.abs(delta) + ' aulas ' + kind + '.');
+    return [title+': '+[...reasons,...differences].join(' ')];
+  });
+}
+export function planWarnings(d: DB,p: Plan) {
+  // completeness já agrupa a duração de P1/P2 com os demais motivos da oferta.
+  return [...hardIssues(d,p.lessons,undefined,false),...completeness(d,p)];
 }
 function lessonBitMask(l: Lesson): number { return ((1 << l.length) - 1) << (l.day * 6 + l.slot); }
 function lessonMask60(l: Lesson, afternoon: boolean): bigint {
