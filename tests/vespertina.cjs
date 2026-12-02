@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const Core = require('../dist/core.js');
 
 function baseDB() {
-  const d = Core.empty();
+  const d = Core.empty('2027.1');
   const all = () => Array(30).fill(1);
   d.rooms = [
     { id: 'r1', name: 'Sala 101', module: 'Módulo 1', available: all() },

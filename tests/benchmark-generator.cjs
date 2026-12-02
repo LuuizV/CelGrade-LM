@@ -1,8 +1,9 @@
+const {demo}=require('./fixture.cjs');
 // Cenários sintéticos, sementes fixas. Mede o núcleo sem modificar sua política de busca.
 const C=require('../dist/core'),{performance}=require('node:perf_hooks'),fs=require('node:fs');
 const all=()=>Array(30).fill(1);
 function scenario(n,per,restricted){
- const d=C.empty();
+ const d=C.empty('2027.1');
  for(let i=0;i<n+2;i++){d.rooms.push({id:'r'+i,name:'Sala '+i,available:all()});d.teachers.push({id:'t'+i,name:'Professor '+i,available:all()});}
  for(let i=0;i<n;i++){
   d.cohorts.push({id:'c'+i,name:'Turma '+i,stage:i+1,room:'r'+i});
@@ -18,7 +19,7 @@ function scenario(n,per,restricted){
  for(let i=0;i<n;i++)d.graduates.push({id:'g'+i,name:'Formando '+i,period:'2027.1',active:true,subjects:[0,1,2].map(j=>'s'+(((i+j)%n)*per+(j%per)))});
  return d;
 }
-const simple=C.demo(),medium=scenario(4,5,false),complex=scenario(8,7,true),impossible=C.demo();
+const simple=demo(),medium=scenario(4,5,false),complex=scenario(8,7,true),impossible=demo();
 impossible.teachers[0].available=Array(30).fill(0);
 function measures(d,p){
  const q=C.quality(d,p),byOffer=new Map(d.offers.map(o=>[o.id,o]));

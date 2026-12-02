@@ -1,35 +1,36 @@
+const {demo}=require('./fixture.cjs');
 const {test}=require('node:test');const assert=require('node:assert/strict');const C=require('../dist/core');
-test('generate exact workloads, valid resources and distinct schedules',()=>{const d=C.demo();const a=C.generate(d,'2027.1',undefined,12),b=C.generate(d,'2027.1',undefined,44);assert.deepEqual(C.hardIssues(d,a.lessons),[]);assert.deepEqual(C.completeness(d,a),[]);assert.notEqual(C.signature(a),C.signature(b));});
-test('locked lessons preserved and periods isolated',()=>{const d=C.demo();d.periods.push('2027.2');const a=C.generate(d,'2027.1',undefined,7);a.lessons[0].locked=true;const b=C.generate(d,'2027.1',a,98);assert.deepEqual(b.lessons.find(l=>l.id===a.lessons[0].id),a.lessons[0]);assert.throws(()=>C.generate(d,'2027.2',undefined,2));});
-test('red blocked move does not mutate original',()=>{const d=C.demo(),p=C.generate(d,'2027.1',undefined,7);p.lessons[0].locked=true;const before=JSON.stringify(p);const r=C.move(d,p,p.lessons[0].id,0,0,'r1');assert(r.red.length);assert.equal(JSON.stringify(p),before);});
-test('yellow student conflict and alternate offering selection',()=>{const d=C.demo();d.offers.forEach(o=>o.load=2);let p={id:'p',name:'Test',period:'2027.1',created:'',lessons:[{id:'l1',offer:'o2',day:0,slot:0,length:2,room:'r1',locked:false},{id:'l2',offer:'o3',day:1,slot:0,length:2,room:'r2',locked:false}]};assert(C.graduateReport(d,p)[0].ok);const r=C.move(d,p,'l2',0,0,'r2');assert.equal(r.red.length,0);assert.equal(r.yellow.length,1);d.offers.push({...d.offers[1],id:'o4',cohort:'c2'});r.plan.lessons.push({id:'l3',offer:'o4',day:2,slot:0,length:2,room:'r1',locked:false});assert(C.graduateReport(d,r.plan)[0].ok);});
-test('both directions of swap checked',()=>{const d=C.demo();d.offers.forEach(o=>o.load=2);const p={id:'p',name:'Test',period:'2027.1',created:'',lessons:[{id:'a',offer:'o1',day:0,slot:0,length:2,room:'r1',locked:false},{id:'b',offer:'o2',day:1,slot:0,length:2,room:'r1',locked:false}]};d.teachers[1].available[0]=0;assert(C.move(d,p,'a',1,0,'r1').red.some(s=>s.includes('não está marcado como disponível')));});
-test('invalid references and impossible availability',()=>{let d=C.demo();d.offers[0].teacher='missing';assert.throws(()=>C.validate(d));d=C.demo();d.teachers[0].available.fill(0);assert.throws(()=>C.generate(d,'2027.1',undefined,1));});
-test('SQLite persistence and backup round trip',()=>{const {DatabaseSync}=require('node:sqlite');const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-'));const file=path.join(dir,'test.sqlite');let sql=new DatabaseSync(file);sql.exec('CREATE TABLE state(data TEXT)');const d=C.demo();d.plans.push(C.generate(d,'2027.1',undefined,9));sql.prepare('INSERT INTO state VALUES(?)').run(JSON.stringify(d));sql.close();sql=new DatabaseSync(file);const result=JSON.parse(sql.prepare('SELECT data FROM state').get().data);C.validate(result);assert.deepEqual(result,d);sql.close();});
+test('generate exact workloads, valid resources and distinct schedules',()=>{const d=demo();const a=C.generate(d,'2027.1',undefined,12),b=C.generate(d,'2027.1',undefined,44);assert.deepEqual(C.hardIssues(d,a.lessons),[]);assert.deepEqual(C.completeness(d,a),[]);assert.notEqual(C.signature(a),C.signature(b));});
+test('locked lessons preserved and periods isolated',()=>{const d=demo();d.periods.push('2027.2');const a=C.generate(d,'2027.1',undefined,7);a.lessons[0].locked=true;const b=C.generate(d,'2027.1',a,98);assert.deepEqual(b.lessons.find(l=>l.id===a.lessons[0].id),a.lessons[0]);assert.throws(()=>C.generate(d,'2027.2',undefined,2));});
+test('red blocked move does not mutate original',()=>{const d=demo(),p=C.generate(d,'2027.1',undefined,7);p.lessons[0].locked=true;const before=JSON.stringify(p);const r=C.move(d,p,p.lessons[0].id,0,0,'r1');assert(r.red.length);assert.equal(JSON.stringify(p),before);});
+test('yellow student conflict and alternate offering selection',()=>{const d=demo();d.offers.forEach(o=>o.load=2);let p={id:'p',name:'Test',period:'2027.1',created:'',lessons:[{id:'l1',offer:'o2',day:0,slot:0,length:2,room:'r1',locked:false},{id:'l2',offer:'o3',day:1,slot:0,length:2,room:'r2',locked:false}]};assert(C.graduateReport(d,p)[0].ok);const r=C.move(d,p,'l2',0,0,'r2');assert.equal(r.red.length,0);assert.equal(r.yellow.length,1);d.offers.push({...d.offers[1],id:'o4',cohort:'c2'});r.plan.lessons.push({id:'l3',offer:'o4',day:2,slot:0,length:2,room:'r1',locked:false});assert(C.graduateReport(d,r.plan)[0].ok);});
+test('both directions of swap checked',()=>{const d=demo();d.offers.forEach(o=>o.load=2);const p={id:'p',name:'Test',period:'2027.1',created:'',lessons:[{id:'a',offer:'o1',day:0,slot:0,length:2,room:'r1',locked:false},{id:'b',offer:'o2',day:1,slot:0,length:2,room:'r1',locked:false}]};d.teachers[1].available[0]=0;assert(C.move(d,p,'a',1,0,'r1').red.some(s=>s.includes('não está marcado como disponível')));});
+test('invalid references and impossible availability',()=>{let d=demo();d.offers[0].teacher='missing';assert.throws(()=>C.validate(d));d=demo();d.teachers[0].available.fill(0);assert.throws(()=>C.generate(d,'2027.1',undefined,1));});
+test('SQLite persistence and backup round trip',()=>{const {DatabaseSync}=require('node:sqlite');const fs=require('node:fs'),os=require('node:os'),path=require('node:path');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-'));const file=path.join(dir,'test.sqlite');let sql=new DatabaseSync(file);sql.exec('CREATE TABLE state(data TEXT)');const d=demo();d.plans.push(C.generate(d,'2027.1',undefined,9));sql.prepare('INSERT INTO state VALUES(?)').run(JSON.stringify(d));sql.close();sql=new DatabaseSync(file);const result=JSON.parse(sql.prepare('SELECT data FROM state').get().data);C.validate(result);assert.deepEqual(result,d);sql.close();});
 
 test('0.8.4: erros de oferta identificam campo e disciplina',()=>{
- const d=C.demo();d.offers[0].teacher='missing';
+ const d=demo();d.offers[0].teacher='missing';
  assert.throws(()=>C.validate(d),e=>/professor selecionado não está cadastrado/.test(e.message)&&/Algoritmos/.test(e.message));
 });
 test('0.8.4: cargas de turma listam disciplinas e excesso',()=>{
- const d=C.demo();d.offers[0].load=30;
+ const d=demo();d.offers[0].load=30;
  assert.throws(()=>C.validate(d),e=>/Computação A/.test(e.message)&&/34 aulas/.test(e.message)&&/limite é 30/.test(e.message));
 });
 test('0.8.4: disponibilidade identifica dia e intervalo',()=>{
- const d=C.demo();d.rooms[0].available[8]=3;
+ const d=demo();d.rooms[0].available[8]=3;
  assert.throws(()=>C.validate(d),e=>/Sala 101/.test(e.message));
 });
 test('0.8.4: formando aponta disciplina ausente',()=>{
- const d=C.demo();d.graduates[0].subjects=['unknown'];
+ const d=demo();d.graduates[0].subjects=['unknown'];
  assert.throws(()=>C.validate(d),e=>/João/.test(e.message)&&/disciplina unknown não está cadastrada/.test(e.message));
 });
 test('0.8.4: aula inválida indica grade, disciplina e campo',()=>{
- const d=C.demo();d.plans=[{id:'p',name:'Minha Grade',period:'2027.1',created:'',lessons:[{id:'a',offer:'o1',day:1,slot:2,length:2,room:'inexistente',locked:false}]}];
+ const d=demo();d.plans=[{id:'p',name:'Minha Grade',period:'2027.1',created:'',lessons:[{id:'a',offer:'o1',day:1,slot:2,length:2,room:'inexistente',locked:false}]}];
  assert.throws(()=>C.validate(d),e=>/Minha Grade/.test(e.message)&&/Algoritmos/.test(e.message)&&/sala selecionada não está cadastrada/.test(e.message));
 });
 
 test('0.8.5: pendências nomeiam as disciplinas realmente sobrepostas',()=>{
- const d=C.demo();d.offers.forEach(o=>o.load=2);
+ const d=demo();d.offers.forEach(o=>o.load=2);
  const p={id:'p',name:'Teste',period:'2027.1',created:'',lessons:[
    {id:'a',offer:'o2',day:0,slot:0,length:2,room:'r1',locked:false},
    {id:'b',offer:'o3',day:0,slot:0,length:2,room:'r2',locked:false}
@@ -40,7 +41,7 @@ test('0.8.5: pendências nomeiam as disciplinas realmente sobrepostas',()=>{
  assert(!report.reasons.some(x=>/encaixe|combinação encontrada|Como resolver|\d{2}:\d{2}/.test(x)));
 });
 test('0.8.5: pendência mostra todas as disciplinas com choque real',()=>{
- const d=C.demo();d.offers[0].load=2;d.offers[1].load=2;d.offers[2].load=4;
+ const d=demo();d.offers[0].load=2;d.offers[1].load=2;d.offers[2].load=4;
  d.graduates[0].subjects=['s1','s2','s3'];
  const p={id:'p',name:'Teste',period:'2027.1',created:'',lessons:[
    {id:'a',offer:'o1',day:0,slot:0,length:2,room:'r1',locked:false},
@@ -53,12 +54,12 @@ test('0.8.5: pendência mostra todas as disciplinas com choque real',()=>{
 });
 
 test('0.9.0: nome da alternativa inclui periodo e horario sem segundos',()=>{
-  const d=C.demo(), p=C.generate(d,'2027.1',undefined,8);
+  const d=demo(), p=C.generate(d,'2027.1',undefined,8);
   assert.match(p.name,/^Alternativa 2027\.1 - \d{2}:\d{2}$/);
   assert(!/\d{2}:\d{2}:\d{2}/.test(p.name));
 });
 test('0.9.0: avisos explicam causa da indisponibilidade ou ocupação',()=>{
-  const d=C.demo();d.offers.forEach(o=>o.load=2);
+  const d=demo();d.offers.forEach(o=>o.load=2);
   d.rooms[0].available[0]=0;
   const a={id:'a',offer:'o1',day:0,slot:0,length:2,room:'r1',locked:false};
   const b={id:'b',offer:'o2',day:0,slot:0,length:2,room:'r1',locked:false};
@@ -67,17 +68,15 @@ test('0.9.0: avisos explicam causa da indisponibilidade ou ocupação',()=>{
   assert(issues.some(s=>s.includes('já está ocupada por')&&s.includes('Algoritmos')&&s.includes('Cálculo I')));
 });
 
-test('0.9.2: nomes antigos de salas podem ser separados sem perder IDs',()=>{
- const d=C.demo();d.rooms[0].name='Sala 06 - Módulo I';
- C.normalizeRooms(d);
- assert.equal(d.rooms[0].name,'Sala 06');
- assert.equal(d.rooms[0].module,'Módulo I');
- assert.equal(C.roomLabel(d.rooms[0]),'Sala 06 - Módulo I');
- C.validate(d);
+test('nomes de salas nunca são interpretados como localização nem alterados',()=>{
+ const d=demo();d.rooms[0].name='Sala 06 - Setor Arbitrário';
+ const before=structuredClone(d);
+ assert.equal(C.roomLabel(d.rooms[0]),d.rooms[0].name);
+ C.validate(d);assert.deepEqual(d,before);
 });
 
 test('0.9.4: janelas calculadas por turma e demanda dos formandos',()=>{
- const d=C.demo();d.offers.forEach(o=>o.load=2);
+ const d=demo();d.offers.forEach(o=>o.load=2);
  const p={id:'p',period:'2027.1',created:'',name:'Teste',lessons:[
   {id:'a',offer:'o1',day:0,slot:0,length:2,room:'r1',locked:false},
   {id:'b',offer:'o2',day:0,slot:3,length:2,room:'r1',locked:false}
@@ -89,13 +88,13 @@ test('0.9.4: janelas calculadas por turma e demanda dos formandos',()=>{
 
 
 test('práticas: ofertas legadas mantêm carga normal; carga por tipo é verificada',()=>{
- const d=C.demo(),o=d.offers[0];assert.deepEqual(C.offerLoads(o),{normal:4,practice:0});
+ const d=demo(),o=d.offers[0];assert.deepEqual(C.offerLoads(o),{normal:4,practice:0});
  o.practiceLoad=2;const p={id:'p',period:o.period,lessons:[{id:'l',offer:o.id,day:0,slot:0,length:2,room:'r1',locked:false},{id:'l2',offer:o.id,day:1,slot:0,length:2,room:'r1',locked:false}]};
  assert(C.completeness(d,p).some(x=>x.includes('práticas')));
  assert(C.completeness(d,p).some(x=>x.includes('normais')));
 });
 test('práticas: duas metades podem compartilhar horários, terceira e teoria não',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);
+ const d=demo();d.offers=d.offers.slice(0,2);
  for(const o of d.offers){o.practiceLoad=4;o.splitPractice=true;}
  const a={id:'a',offer:'o1',day:2,slot:2,length:2,room:'r1',locked:false,kind:'practice',practiceSession:1};
  const b={...a,id:'b',offer:'o2',room:'r2'};
@@ -105,7 +104,7 @@ test('práticas: duas metades podem compartilhar horários, terceira e teoria n�
  assert(C.hardIssues(d,[a,{...b,room:'r1'}]).some(x=>x.includes('sala')));
 });
 test('práticas: gerador aceita exemplo de quarta-feira com quatro períodos para cada professor',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);
+ const d=demo();d.offers=d.offers.slice(0,2);
  for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>k>=14&&k<=17?1:0);}
  const p=C.generate(d,'2027.1',undefined,12);
  assert.deepEqual(C.hardIssues(d,p.lessons),[]);
@@ -114,7 +113,7 @@ test('práticas: gerador aceita exemplo de quarta-feira com quatro períodos par
 });
 
 test('práticas: formandos escolhem sessões alternadas e casos ambíguos exigem revisão',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
+ const d=demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
  for(const o of d.offers){o.practiceLoad=4;o.splitPractice=true;}
  const lessons=[];for(let j=0;j<2;j++)for(let i=0;i<2;i++)lessons.push({id:'l'+j+i,offer:d.offers[j].id,day:2,slot:2+i*2,length:2,room:d.rooms[j].id,locked:false,kind:'practice'});
  const p={id:'p',period:'2027.1',lessons};
@@ -124,7 +123,7 @@ test('práticas: formandos escolhem sessões alternadas e casos ambíguos exigem
  assert(C.graduateReport(d,p)[0].limited);
 });
 test('práticas: blocos separados, cadeados e alteração de sala',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);
+ const d=demo();d.offers=d.offers.slice(0,2);
  for(let i=0;i<2;i++){const o=d.offers[i];o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,4,5].includes(k-i*6)?1:0);}
  const p=C.generate(d,'2027.1',undefined,9);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);
  assert.equal(new Set(p.lessons.map(l=>l.day)).size,2);
@@ -139,7 +138,7 @@ test('práticas: blocos separados, cadeados e alteração de sala',()=>{
 test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>{
  const {Store}=require('../dist/storage'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'celgrade-pratica-')),store=new Store(path.join(dir,'db.sqlite'));
- try {const d=C.demo();d.plans=[C.generate(d,'2027.1',undefined,3)];d.plans[0].lessons[0].locked=true;const old=store.save(d);
+ try {const d=demo();d.plans=[C.generate(d,'2027.1',undefined,3)];d.plans[0].lessons[0].locked=true;const old=store.save(d);
  const backup=JSON.parse(JSON.stringify(old));C.validate(backup);
  const changed=structuredClone(old);changed.offers[0].practiceLoad=2;store.save(changed);
  const restored=store.restore(store.history()[0].id,store.read().revision);
@@ -148,7 +147,7 @@ test('práticas: backup e recuperação preservam dados antigos e cadeados',()=>
 });
 
 test('práticas: sessões de 100 minutos ocupam blocos diferentes',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
+ const d=demo();d.offers=d.offers.slice(0,2);d.graduates[0].subjects=['s1','s2'];
  for(let i=0;i<2;i++){
   const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;
   d.teachers[i].available=Array.from({length:30},(_,k)=>[2,3,4,5].includes(k)?1:0);
@@ -161,7 +160,7 @@ test('práticas: sessões de 100 minutos ocupam blocos diferentes',()=>{
 });
 
 test('práticas: conflitos por período para três disciplinas distintas, turma inteira e professor repetido',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);
+ const d=demo();d.offers=d.offers.slice(0,2);
  d.rooms.push({id:'r3',name:'Laboratório C',available:Array(30).fill(1)});
  d.teachers.push({id:'t3',name:'Professor C',available:Array(30).fill(1)});
  d.offers.push({id:'o4',subject:'s3',teacher:'t3',cohort:'c1',period:'2027.1',load:4});
@@ -180,7 +179,7 @@ test('práticas: conflitos por período para três disciplinas distintas, turma 
 });
 
 test('a geração rejeita carga normal ímpar, prática integral ímpar e cadeado avulso',()=>{
- const d=C.demo(),period=d.periods[0],o=d.offers[0],base=C.generate(d,period,undefined,2);
+ const d=demo(),period=d.periods[0],o=d.offers[0],base=C.generate(d,period,undefined,2);
  o.load=3;
  assert.throws(()=>C.generate(d,period,undefined,2),/3 períodos normais/);
  Object.assign(o,{load:5,practiceLoad:3,splitPractice:false});
@@ -192,10 +191,14 @@ test('a geração rejeita carga normal ímpar, prática integral ímpar e cadead
 });
 
 test('P1 e P2 exigem 100 minutos e backups antigos continuam legíveis',()=>{
- const d=C.demo(),o=d.offers[0],period=d.periods[0];d.offers=[o];d.graduates=[];
+ const d=demo(),o=d.offers[0],period=d.periods[0];d.offers=[o];d.graduates=[];
  Object.assign(o,{load:2,practiceLoad:2,splitPractice:true});
  C.validate(d);
- assert.throws(()=>C.generate(d,period,undefined,2),/100 minutos/);
+ const old=structuredClone(d);
+ const generated=C.generate(d,period,undefined,2);
+ assert.deepEqual(generated.lessons.map(l=>l.length),[2,2]);
+ assert.deepEqual(C.completeness(d,generated),[]);
+ assert.deepEqual(d,old);
  Object.assign(o,{load:4,practiceLoad:4});
  const p=C.generate(d,period,undefined,2);
  assert.deepEqual(p.lessons.map(l=>l.length),[2,2]);
@@ -206,7 +209,7 @@ test('P1 e P2 exigem 100 minutos e backups antigos continuam legíveis',()=>{
 });
 
 test('rodízio usa P1 com P1 e P2 com P2 e preserva o cadeado',()=>{
- const d=C.demo(); d.offers=d.offers.slice(0,2);
+ const d=demo(); d.offers=d.offers.slice(0,2);
  for(const [i,o] of d.offers.entries()){
    Object.assign(o,{practiceLoad:4,load:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
    d.teachers.find(t=>t.id===o.teacher).available=Array.from({length:30},(_,s)=>Number(s<4));
@@ -223,7 +226,7 @@ test('rodízio usa P1 com P1 e P2 com P2 e preserva o cadeado',()=>{
  assert.throws(()=>C.generate(d,d.periods[0],{...p,lessons:wrong},12),/blocos duplos diferentes/);
 });
 test('excluir uma sala preserva ofertas e outras alternativas e permite restaurar a base',()=>{
- const d=C.demo(),p=C.generate(d,d.periods[0],undefined,51);
+ const d=demo(),p=C.generate(d,d.periods[0],undefined,51);
  const room=p.lessons[0].room;
  d.offers[0].room=room; d.cohorts[0].room=room;
  d.plans=[p,{...p,id:'preservada',lessons:[]}];
@@ -236,7 +239,7 @@ test('excluir uma sala preserva ofertas e outras alternativas e permite restaura
 });
 
 test('pendências docentes consideram duplas completas, turno e professor principal',()=>{
- const d=C.demo(), t=d.teachers[0],o=d.offers[0],period=o.period;
+ const d=demo(), t=d.teachers[0],o=d.offers[0],period=o.period;
  d.offers=[o]; o.load=8; o.secondTeacher=d.teachers[1].id;
  t.available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
  d.teachers[1].available.fill(0);
@@ -253,7 +256,7 @@ test('pendências docentes consideram duplas completas, turno e professor princi
 });
 
 test('rodízio obrigatório não aceita dias distintos, práticas independentes continuam possíveis',()=>{
- const d=C.demo(),period=d.periods[0];d.offers=d.offers.slice(0,2);d.graduates=[];
+ const d=demo(),period=d.periods[0];d.offers=d.offers.slice(0,2);d.graduates=[];
  for(const [i,o] of d.offers.entries()){
    Object.assign(o,{load:4,practiceLoad:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
    d.teachers[i].available=Array.from({length:30},(_,s)=>Number(s>=i*6&&s<i*6+4));
@@ -263,7 +266,7 @@ test('rodízio obrigatório não aceita dias distintos, práticas independentes 
  assert.equal(C.generate(d,period,undefined,10).lessons.length,4);
 });
 test('mover isoladamente uma sessão do rodízio acusa quebra; exclusão desvincula parceira',()=>{
- const d=C.demo();d.offers=d.offers.slice(0,2);d.graduates=[];
+ const d=demo();d.offers=d.offers.slice(0,2);d.graduates=[];
  for(const [i,o] of d.offers.entries())Object.assign(o,{load:4,practiceLoad:4,splitPractice:true,practiceRoom:d.rooms[i].id,rotationPartner:d.offers[1-i].id});
  const p=C.generate(d,d.periods[0],undefined,8),l=p.lessons[0];
  assert.deepEqual(C.hardIssues(d,p.lessons),[]);
@@ -271,4 +274,28 @@ test('mover isoladamente uma sessão do rodízio acusa quebra; exclusão desvinc
  const next=C.previewDeletion(d,'offers',d.offers[0].id).next;
  assert.equal(next.offers[0].rotationPartner,undefined);
  C.validate(next);
+});
+
+test('compatibilidade: cargas antigas e atuais têm a mesma geração efetiva sem regravar',()=>{
+ const d=demo(),o=d.offers[0];d.offers=[o];d.graduates=[];
+ Object.assign(o,{load:4,practiceLoad:2,splitPractice:true});
+ const before=structuredClone(d),a=C.generate(d,d.periods[0],undefined,23);
+ assert.deepEqual(C.offerLoads(o),{normal:2,practice:4});assert.deepEqual(C.completeness(d,a),[]);
+ assert.deepEqual(d,before);
+ const current=structuredClone(d);Object.assign(current.offers[0],{load:6,practiceLoad:4});
+ const b=C.generate(current,current.periods[0],undefined,23);
+ assert.equal(C.signature(a),C.signature(b));
+ assert.deepEqual(C.hardIssues(d,a.lessons),[]);
+ const renamed=structuredClone(d),ids=new Map();
+ for(const k of ['rooms','teachers','subjects','cohorts','offers','graduates'])for(const [i,r] of renamed[k].entries()){ids.set(r.id,k+'-arbitrario-'+i);r.id=ids.get(r.id);if('name' in r)r.name='Nome arbitrário '+k+' '+i;}
+ for(const c of renamed.cohorts)c.room=ids.get(c.room)||c.room;
+ for(const r of renamed.offers)for(const k of ['subject','teacher','cohort','room','practiceRoom','rotationPartner'])if(ids.has(r[k]))r[k]=ids.get(r[k]);
+ const p=C.generate(renamed,renamed.periods[0],undefined,23);
+ assert.deepEqual(C.completeness(renamed,p),[]);assert.deepEqual(C.hardIssues(renamed,p.lessons),[]);
+ assert.deepEqual(C.quality(d,a),C.quality(renamed,p));
+});
+test('período inicial segue a data e não instala dados demonstrativos',()=>{
+ const d=C.empty();const now=new Date();assert.deepEqual(d.periods,[now.getFullYear()+'.'+(now.getMonth()<6?'1':'2')]);
+ assert.equal(d.offers.length+d.rooms.length+d.teachers.length+d.subjects.length+d.plans.length,0);
+ assert.equal(C.demo,undefined);
 });

@@ -1,3 +1,4 @@
+const {demo}=require('./fixture.cjs');
 // Verificação do renderer real no Electron com dados exclusivamente fictícios.
 const {app,BrowserWindow,ipcMain}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
@@ -15,7 +16,7 @@ async function run(){
  const sizes=[];for(let i=0;i<count;i++){const off=6+i*16,n=icon[off]||256; sizes.push(n);const p=icon.readUInt32LE(off+12);assert.equal(icon.subarray(p,p+8).toString('hex'),'89504e470d0a1a0a');assert.equal(icon.readUInt32BE(p+16),n);assert.equal(icon.readUInt32BE(p+20),n);}
  assert.deepEqual(sizes,[16,32,48,64,128,256]);
  store=new Store(path.join(temp,'visual.sqlite'));
- const d=C.demo();d.cohorts=d.cohorts.slice(0,1);d.offers=d.offers.slice(0,2);d.subjects[0].name='APII - Teórica e Prática';d.subjects[0].code='DCET-0723';d.subjects[1].name='Estatística';d.subjects[1].code='DCET-0726';d.rooms[0].name='Laboratório de Engenharia de Software';d.rooms[1].name='Laboratório de Estatística';d.graduates[0].subjects=['s1','s2'];
+ const d=demo();d.cohorts=d.cohorts.slice(0,1);d.offers=d.offers.slice(0,2);d.subjects[0].name='APII - Teórica e Prática';d.subjects[0].code='DCET-0723';d.subjects[1].name='Estatística';d.subjects[1].code='DCET-0726';d.rooms[0].name='Laboratório de Engenharia de Software';d.rooms[1].name='Laboratório de Estatística';d.graduates[0].subjects=['s1','s2'];
  for(let i=0;i<2;i++){const o=d.offers[i];o.load=4;o.practiceLoad=4;o.splitPractice=true;o.practiceRoom=d.rooms[i].id;d.teachers[i].available=Array.from({length:30},(_,k)=>k>=14&&k<=17?1:0);}
  const p=C.generate(d,'2027.1',undefined,11);assert.deepEqual(C.hardIssues(d,p.lessons),[]);assert.deepEqual(C.completeness(d,p),[]);assert(C.graduateReport(d,p)[0].ok);
  d.plans=[p];store.save(d);
@@ -36,6 +37,12 @@ async function run(){
  const colors=await js("Array.from(document.querySelectorAll('td[data-cohort=c1][data-day=\"2\"][data-slot=\"2\"] .lesson'),e=>getComputedStyle(e).backgroundColor)");
  assert.equal(new Set(colors).size,2);
  await shot('grade');
+ win.webContents.debugger.attach('1.3');
+ try {
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{media:'print'});
+  const m=await js(`(()=>{const cells=[...document.querySelectorAll('#print-document td.print-multiple')];return cells.map(cell=>{const box=cell.querySelector('.print-slot-content').getBoundingClientRect(),cards=[...cell.querySelectorAll('.print-lesson')].map(c=>{const r=c.getBoundingClientRect(),title=c.querySelector('strong').getBoundingClientRect(),last=c.lastElementChild.getBoundingClientRect();return {height:r.height,center:(title.top+last.bottom)/2,mid:r.top+r.height/2,clipped:c.scrollHeight>c.clientHeight+2};});return {height:box.height,cards};});})()`);
+  assert(m.length>0);for(const c of m){assert.equal(c.cards.length,2);assert(Math.abs(c.cards[0].height-c.cards[1].height)<2);assert(c.cards.every(v=>!v.clipped&&Math.abs(v.center-v.mid)<3));}
+ }finally{await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia',{media:''});win.webContents.debugger.detach();}
  await js("window.scrollTo(0,0);document.querySelector('main').scrollTo(0,0);true");await shot('controles');
  await js("document.querySelector('#pdf').click();true");
  for(let i=0;i<80&&!fs.existsSync(path.join(out,'grade.pdf'));i++)await delay(100);
@@ -73,7 +80,7 @@ async function run(){
  await wait("!document.querySelector('[data-delete=o1]')");
  assert.equal(store.read().plans.length,0);
  assert.equal(store.read().offers.length,1);
- const example=C.demo();
+ const example=demo();
  example.teachers[0].available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
  example.offers[0].room=null;
  example.revision=store.read().revision;

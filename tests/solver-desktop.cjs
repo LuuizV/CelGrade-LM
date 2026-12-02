@@ -1,3 +1,4 @@
+const {demo}=require('./fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,12 +24,12 @@ async function waitFor(check, limit = 35000) {
     throw Error('A busca não enviou o resultado esperado.');
 }
 async function run() {
-    const db = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : Core.demo();
+    const db = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : demo();
     const period = db.periods[0];
     if (!file) {
         const first = db.offers[0];
-        first.load = 6;
-        first.practiceLoad = 4;
+        first.load = 4;
+        first.practiceLoad = 2;
         first.splitPractice = true;
         first.practiceRoom = db.rooms[0].id;
         const second = db.offers[1];
@@ -127,7 +128,7 @@ async function run() {
             await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
             assert.deepEqual(read().plans, previous);
 
-            const impossible = Core.demo();
+            const impossible = demo();
             impossible.revision = read().revision;
             impossible.offers = impossible.offers.slice(0, 2);
             for (const offer of impossible.offers) {
@@ -151,7 +152,7 @@ async function run() {
             await js("document.querySelector('#generation-followup button').click(); true");
             assert.equal(read().plans.length, 0);
 
-            const overloaded = Core.demo();
+            const overloaded = demo();
             overloaded.revision = read().revision;
             overloaded.offers = overloaded.offers.slice(0, 2);
             Object.assign(overloaded.offers[0], {teacher:'t1', load:6, practiceLoad:4, splitPractice:true});
