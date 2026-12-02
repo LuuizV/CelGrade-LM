@@ -840,7 +840,7 @@ async function generateDesktop(
             const signature = Core.signature(candidate);
             if (seen.has(signature)) return;
             const q = Core.quality(db, candidate);
-            const rank = (x: typeof q) => [x.attended, x.fulfilled, -x.gaps, -x.roomChanges];
+            const rank = (x: typeof q) => [x.attended, x.fulfilled, -x.consecutiveTheory, -x.gaps, -x.roomChanges];
             if (best) {
                 const previous = rank(best);
                 const current = rank(q);

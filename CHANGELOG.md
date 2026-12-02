@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.7.2 — Preferência por blocos teóricos separados
+
+### Corrigido
+- O gerador prefere separar blocos teóricos da mesma oferta, com possibilidade de horários consecutivos. Práticas e a edição manual aceitam blocos consecutivos.
+
 ## 1.7.1 — Blocos da mesma oferta
 
 ### Corrigido

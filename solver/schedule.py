@@ -32,7 +32,7 @@ def build(data, diagnosis=None):
     assignments = {}
     preferences = []
     block_phase = {}
-    offer_blocks = defaultdict(list)
+    theory_blocks = defaultdict(list)
     assumptions = {}
     offer_assumptions = {}
     practice_start = {oid: model.new_int_var(0, 60, "") for oid, o in offers.items()
@@ -50,8 +50,8 @@ def build(data, diagnosis=None):
                 model.add(boundary >= week_slot + lesson["length"]).only_enforce_if(v)
             else:
                 model.add(boundary <= week_slot).only_enforce_if(v)
-        for path in ([session] if session else [1, 2] if o.get("splitPractice") else [None]):
-            offer_blocks[o["id"], shift, path, start].append(v)
+        if kind == "normal":
+            theory_blocks[o["id"], shift, start].append(v)
         if session is not None:
             key = (shift, o["cohort"], start // 2)
             if key not in block_phase:
@@ -168,11 +168,15 @@ def build(data, diagnosis=None):
             if guards:
                 constraint.only_enforce_if(guards)
 
-    for (oid, shift, path, start), values in list(offer_blocks.items()):
-        if start % 6 < 4:
-            following = offer_blocks.get((oid, shift, path, start + 2))
-            if following:
-                model.add_at_most_one(values + following)
+    consecutive_theory = []
+    for (oid, shift, start), values in theory_blocks.items():
+        following = theory_blocks.get((oid, shift, start + 2))
+        if start % 6 >= 4 or not following:
+            continue
+        adjacent = model.new_bool_var("")
+        model.add(sum(values + following) == 2).only_enforce_if(adjacent)
+        model.add(sum(values + following) <= 1).only_enforce_if(adjacent.Not())
+        consecutive_theory.append(adjacent)
 
     for values in resources.values():
         model.add_at_most_one(values)
@@ -195,11 +199,11 @@ def build(data, diagnosis=None):
         simultaneous.append(paired)
     if diagnosis is not None:
         diagnosis["assumptions"] = assumptions
-    return model, assignments, offers, occupancy, groups, preferences, simultaneous
+    return model, assignments, offers, occupancy, groups, preferences, simultaneous, consecutive_theory
 
 
 def add_objective(problem, data):
-    model, assignments, offers, occupancy, groups, preferences, simultaneous = problem
+    model, assignments, offers, occupancy, groups, preferences, simultaneous, consecutive_theory = problem
     attended, fulfilled = [], []
     occupancy_flags = {}
     by_subject = defaultdict(list)
@@ -264,9 +268,11 @@ def add_objective(problem, data):
     total_load = sum(sum(offer_loads(o)) for o in offers.values())
     gap_weight = total_load + 1
     practice_weight = gap_weight * (len(gaps) + 1)
-    subject_weight = practice_weight * (len(simultaneous) + 1)
+    theory_weight = practice_weight * (len(simultaneous) + 1)
+    subject_weight = theory_weight * (len(consecutive_theory) + 1)
     graduate_weight = subject_weight * (len(fulfilled) + 1)
     model.maximize(graduate_weight * sum(attended) + subject_weight * sum(fulfilled)
+                   + theory_weight * (len(consecutive_theory) - sum(consecutive_theory))
                    + practice_weight * sum(simultaneous)
                    + gap_weight * (len(gaps) - sum(gaps))
                    + sum(preferences))
@@ -361,7 +367,8 @@ def run(data):
     if first is None:
         emit(status="invalid_fixed")
         return
-    first[0].maximize(sum(first[-1]))
+    simultaneous, consecutive_theory = first[-2:]
+    first[0].maximize(sum(simultaneous) - (len(simultaneous) + 1) * sum(consecutive_theory))
     solver, status = solve(first, 7, seed)
     if status not in feasible:
         if status == cp_model.INFEASIBLE:

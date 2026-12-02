@@ -336,15 +336,19 @@ test('movimento conjunto preserva a distância e inclui a oferta parceira do rod
  assert(p.lessons.every(l=>l.day===source.day));
 });
 
-test('bloqueia quatro aulas seguidas da mesma oferta e aceita blocos separados', () => {
+test('prefere separar teóricas, mas aceita quatro períodos seguidos quando necessário', () => {
  const d=demo(), o=d.offers[0]; d.offers=[o]; d.graduates=[];
  d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<4));
- assert.throws(()=>C.generate(d,d.periods[0],undefined,1),/Não existe grade/);
+ const limited=C.generate(d,d.periods[0],undefined,1);
+ assert.deepEqual(limited.lessons.map(l=>l.slot).sort(),[0,2]);
+ assert.deepEqual(C.hardIssues(d,limited.lessons),[]);
  d.teachers[0].available[4]=d.teachers[0].available[5]=1;
  const p=C.generate(d,d.periods[0],undefined,1);
  assert.deepEqual(p.lessons.map(l=>l.slot).sort(),[0,4]);
- assert(C.move(d,p,p.lessons[1].id,0,2,'r1').red.some(x=>x.includes('quatro aulas consecutivas')));
- d.teachers[0].available[8]=d.teachers[0].available[9]=1;
- const later={...p.lessons[1],day:1,slot:2};
- assert.deepEqual(C.hardIssues(d,[p.lessons[0],later]),[]);
+ assert.deepEqual(C.move(d,p,p.lessons[1].id,0,2,'r1').red,[]);
+ Object.assign(o,{practiceLoad:4, practiceAfternoon:true,practiceRoom:'r1'});
+ d.teachers[0].afternoonAvailable=Array.from({length:30},(_,i)=>Number(i<4));
+ const practice=C.generate(d,d.periods[0],undefined,1);
+ assert.deepEqual(practice.lessons.map(l=>l.slot).sort(),[0,2]);
+ assert.equal(C.quality(d,practice).consecutiveTheory,0);
 });

@@ -18,7 +18,13 @@ onmessage=e=>{
  const {db,period,base,seed}=e.data;
  try{
   const seen=new Set(db.plans.filter(p=>p.period===period).map(Core.signature));let best,quality,candidates=0,lastError;const deadline=Date.now()+11000;
-  function better(a,b){return !b||a.attended>b.attended||(a.attended===b.attended&&(a.fulfilled>b.fulfilled||(a.fulfilled===b.fulfilled&&(a.gaps<b.gaps||(a.gaps===b.gaps&&a.roomChanges<b.roomChanges)))));}
+  function better(a,b){
+   if(!b)return true;
+   const rank=q=>[q.attended,q.fulfilled,-q.consecutiveTheory,-q.gaps,-q.roomChanges];
+   const current=rank(a),previous=rank(b);
+   const difference=current.findIndex((value,index)=>value!==previous[index]);
+   return difference>=0&&current[difference]>previous[difference];
+  }
   for(let i=0;i<6&&Date.now()<deadline;i++){
    postMessage({progress:'Comparando opção '+(i+1)+' de até 6…'});
    try{const p=Core.generate(db,period,base,seed+i*7919),sig=Core.signature(p);if(seen.has(sig))continue;seen.add(sig);candidates++;const q=Core.quality(db,p);if(better(q,quality)){best=p;quality=q;}}

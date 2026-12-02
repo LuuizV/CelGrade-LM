@@ -543,10 +543,9 @@ export function validate(d: DB) {
   }
 }
 function overlap(a: Lesson, b: Lesson) { return a.day === b.day && a.slot < b.slot + b.length && b.slot < a.slot + a.length; }
-function consecutiveOfferBlocks(a: Pick<Lesson, 'day' | 'slot' | 'length' | 'practiceSession'>,
-    b: Pick<Lesson, 'day' | 'slot' | 'length' | 'practiceSession'>): boolean {
-  return a.day === b.day && a.length === 2 && b.length === 2 && Math.abs(a.slot - b.slot) === 2 &&
-    (!a.practiceSession || !b.practiceSession || a.practiceSession === b.practiceSession);
+function consecutiveTheoryBlocks(a: Pick<Lesson, 'day' | 'slot' | 'length'>,
+    b: Pick<Lesson, 'day' | 'slot' | 'length'>): boolean {
+  return a.day === b.day && a.length === 2 && b.length === 2 && Math.abs(a.slot - b.slot) === 2;
 }
 function weeklySlot(day: number, slot: number, afternoon: boolean) {
   return day * 12 + Number(afternoon) * 6 + slot;
@@ -591,9 +590,6 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkS
             ': todas as aulas teóricas devem terminar antes da primeira prática.');
       }
       if (afternoon !== otherAfternoon) continue;
-      if (a.offer === b.offer && consecutiveOfferBlocks(a, b))
-        issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) +
-          ': a mesma oferta não pode ter quatro aulas consecutivas no mesmo dia.');
       if (splitBlockConflict(o, a, ob, b))
         issues.add('Práticas P1 e P2 da mesma turma precisam ficar em blocos duplos diferentes.');
       if (!overlap(a, b)) continue;
@@ -787,7 +783,10 @@ export function quality(d: DB, p: Plan) {
       }
     }
   }
-  return { attended: reports.filter(r => r.ok).length, total: reports.length, fulfilled: reports.reduce((n, r) => n + r.offers.length, 0), roomChanges, gaps };
+  const theory = p.lessons.filter(l => lessonKind(l) === 'normal');
+  const consecutiveTheory = theory.reduce((count, l) => count + theory.filter(other =>
+    other.offer === l.offer && other.slot > l.slot && consecutiveTheoryBlocks(l, other)).length, 0);
+  return { attended: reports.filter(r => r.ok).length, total: reports.length, fulfilled: reports.reduce((n, r) => n + r.offers.length, 0), roomChanges, gaps, consecutiveTheory };
 }
 export function practiceMoveGroup(d: DB, p: Plan, id: string): Lesson[] {
   const source = p.lessons.find(l => l.id === id);
@@ -924,6 +923,8 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   const deadline = start + 3000;
   {
     let expired = false, nodes = 0;
+    let separateTheory = offers.some(o => offerLoads(o).normal >= 4);
+    const preferenceDeadline = start + 500;
     const tb = [d.teachers.map(() => 0), d.teachers.map(() => 0)];
     const rb = [d.rooms.map(() => 0), d.rooms.map(() => 0)];
     const cb = [d.cohorts.map(() => 0), d.cohorts.map(() => 0)];
@@ -1011,7 +1012,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     function search(left: number): boolean {
       if (!left)
         return true;
-      if (++nodes > 150000 || Date.now() > deadline) {
+      if (++nodes > 150000 || Date.now() > (separateTheory ? preferenceDeadline : deadline)) {
         expired = true;
         return false;
       }
@@ -1031,9 +1032,9 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
             if (lessons.some(l => {
               if (l.offer !== task.o.id) return false;
               const afternoon = lessonIsAfternoon(task.o, l);
-              if (afternoon === Boolean(task.shift) &&
-                  consecutiveOfferBlocks(l, {day, slot, length: task.length, practiceSession: task.session})) return true;
-              if (lessonKind(l) === task.kind) return false;
+              if (lessonKind(l) === task.kind)
+                return separateTheory && task.kind === 'normal' &&
+                  consecutiveTheoryBlocks(l, {day, slot, length: task.length});
               const other = weeklySlot(l.day, l.slot, afternoon);
               return task.kind === 'normal' ? start + task.length > other : other + l.length > start;
             })) return false;
@@ -1073,7 +1074,9 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           if (sc[sub][offset + ch.start + k])
             conflict += weight;
         const shared = task.split && task.c >= 0 ? splitCounts[task.shift][task.c].slice(ch.start,ch.start+task.length).filter(n=>n===1).length : 0;
-        return { ch, score: conflict * 8 + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - shared * 4 }; }).sort((a, b) => a.score - b.score);
+        const consecutive = task.kind === 'normal' && lessons.some(l => l.offer === task.o.id && lessonKind(l) === 'normal' &&
+          consecutiveTheoryBlocks(l, {day:Math.floor(ch.start / 6), slot:ch.start % 6, length:task.length}));
+        return { ch, score: conflict * 8 + (consecutive ? 4 : 0) + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - shared * 4 }; }).sort((a, b) => a.score - b.score);
       used[best] = true;
       for (const { ch } of scored) {
         tb[task.shift][task.t] |= ch.mask;
@@ -1102,7 +1105,13 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       used[best] = false;
       return false;
     }
-    if (search(tasks.length)) {
+    let found = search(tasks.length);
+    if (!found && separateTheory) {
+      separateTheory = expired = false;
+      nodes = 0;
+      found = search(tasks.length);
+    }
+    if (found) {
       const created = new Date();
       return { id: uid(), name: 'Alternativa ' + period + ' - ' + created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }), period, lessons, created: created.toISOString() };
     }

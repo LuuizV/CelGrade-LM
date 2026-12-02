@@ -75,28 +75,31 @@ async function testWheelDrag(win, store) {
 }
 
 async function testConsecutiveBlocks(win, store) {
-    const db = demo();
-    db.revision = store.read().revision;
-    db.offers = [db.offers[0]];
-    db.graduates = [];
-    db.teachers[0].available = Array.from({length:30}, (_, slot) => Number(slot < 4));
-    store.save(db);
-    await win.loadFile(path.join(appRoot, 'web/index.html'));
     const js = code => win.webContents.executeJavaScript(code);
-    await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
-    await js("document.querySelector('#generate').click(); true");
-    await waitFor(() => js("document.querySelector('#generation-followup')?.textContent.includes('Não existe grade')"));
-    assert.equal(store.read().plans.length, 0);
-    const separated = store.read();
-    separated.teachers[0].available[4] = separated.teachers[0].available[5] = 1;
-    store.save(separated);
-    await win.loadFile(path.join(appRoot, 'web/index.html'));
-    await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
-    await js("document.querySelector('#generate').click(); true");
-    await waitFor(() => store.read().plans.length > 0);
-    const lessons = store.read().plans[0].lessons;
-    assert.deepEqual(lessons.map(l => [l.day,l.slot]).sort(), [[0,0],[0,4]]);
-    await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
+    for (const scenario of [
+        {free:4, kind:'normal', afternoon:true, expected:[0,2]},
+        {free:6, kind:'normal', afternoon:false, expected:[0,4]},
+        {free:4, kind:'practice', afternoon:true, expected:[0,2]}
+    ]) {
+        const db = demo();
+        db.revision = store.read().revision;
+        db.offers = [db.offers[0]];
+        db.graduates = [];
+        const teacher = db.teachers[0], offer = db.offers[0];
+        if (scenario.kind === 'practice') Object.assign(offer,{practiceLoad:4,practiceAfternoon:true});
+        else if (scenario.afternoon) Object.assign(offer,{afternoon:true,cohort:'',room:'r1'});
+        teacher[scenario.afternoon ? 'afternoonAvailable' : 'available'] =
+            Array.from({length:30}, (_, slot) => Number(slot < scenario.free));
+        store.save(db);
+        await win.loadFile(path.join(appRoot, 'web/index.html'));
+        await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
+        await js("document.querySelector('#generate').click(); true");
+        await waitFor(() => store.read().plans.length > 0);
+        const lessons = store.read().plans[0].lessons;
+        assert.deepEqual(lessons.map(l => [l.day,l.slot]).sort(), scenario.expected.map(slot=>[0,slot]));
+        assert(lessons.every(l => Core.lessonKind(l)===scenario.kind));
+        await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
+    }
 }
 
 async function run() {

@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.7.2",
+    "date": "2026-12-02",
+    "title": "Preferência por blocos teóricos separados",
+    "changes": {
+      "Corrigido": ["O gerador prefere separar blocos teóricos da mesma oferta e aceita horários consecutivos quando necessário. Práticas ficam fora dessa preferência e a edição manual aceita blocos consecutivos."]
+    }
+  },
+  {
     "version": "1.7.1",
     "date": "2026-12-02",
     "title": "Blocos da mesma oferta",
