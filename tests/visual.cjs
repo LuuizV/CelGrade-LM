@@ -54,10 +54,11 @@ async function run(){
  await js("document.querySelector('[data-page=offers]').click();document.querySelector('[data-edit=o1]').click();true");
  await wait("document.querySelector('#editor').open && !document.querySelector('#offer-practice-fields').hidden");
  assert(await js("document.querySelector('#offer-load-total').textContent.includes('4')"));
- const formFits=await js("(()=>{const total=document.querySelector('#offer-load-total').getBoundingClientRect(),dialog=document.querySelector('#editor').getBoundingClientRect();return total.bottom<=dialog.bottom&&total.top>=dialog.top;})()");
- assert(formFits,'Total da oferta deve permanecer visível na janela de referência.');
- assert(await js("(()=>{const b=document.querySelector('#form button[type=submit]').getBoundingClientRect(),d=document.querySelector('#editor').getBoundingClientRect();return b.bottom<=d.bottom&&b.top>=d.top;})()"),'Salvar oferta deve ficar visível.');
+ await js("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))).then(()=>true)");
  await shot('oferta');
+ const formFits=await js("(()=>{const total=document.querySelector('#offer-load-total').getBoundingClientRect(),dialog=document.querySelector('#editor').getBoundingClientRect();return {visible:total.bottom<=dialog.bottom&&total.top>=dialog.top,totalBottom:total.bottom,dialogBottom:dialog.bottom,viewport:innerHeight};})()");
+ assert(formFits.visible,'Total da oferta deve permanecer visível na janela de referência: '+JSON.stringify(formFits));
+ assert(await js("(()=>{const b=document.querySelector('#form button[type=submit]').getBoundingClientRect(),d=document.querySelector('#editor').getBoundingClientRect();return b.bottom<=d.bottom&&b.top>=d.top;})()"),'Salvar oferta deve ficar visível.');
  await js("Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))) .then(()=>true)");
  const overlay=await js(`(async()=>{
    const form=document.querySelector('#editor'),field=document.querySelector('.offer-choice summary');

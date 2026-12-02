@@ -730,3 +730,21 @@ body:has(.generation-progress) #cancel-generation { display: none; }
  .institutional-export .print-grid .print-multiple .print-lesson strong{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:13px!important}
  .institutional-export .print-grid .print-multiple .print-kind,.institutional-export .print-grid .print-multiple .print-room{line-height:12px!important}
 }
+
+/* O formulário de ofertas precisa acomodar também o rodízio e o segundo docente. */
+@media screen and (min-width:701px){
+ #editor:has(#offer-afternoon){width:min(880px,95vw);padding:16px 24px;max-height:calc(100vh - 64px)}
+ #editor:has(#offer-afternoon) h2{margin-bottom:10px}
+ #fields:has(#offer-afternoon){row-gap:6px}
+ #fields:has(#offer-afternoon)>label:has(#offer-add-teacher),
+ #fields:has(#offer-afternoon)>label:has(#offer-afternoon),
+ #fields:has(#offer-afternoon)>#offer-practice-toggle{grid-column:auto}
+ #offer-second-wrap:not([hidden]){grid-column:1/-1}
+ #offer-practice-fields:not([hidden]){gap:6px 14px;align-items:center}
+ #offer-rotation-fields:not([hidden]){grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:center}
+ #offer-rotation-fields>p{margin:0;line-height:1.35}
+ #offer-practice-fields>.offer-choice{grid-column:auto}
+ #offer-load-total{padding:7px 10px}
+ #editor:has(#offer-afternoon) #form>.actions{margin-top:6px}
+}
+#offer-second-wrap[hidden],#offer-rotation-fields[hidden],#offer-cohort-wrap[hidden]{display:none!important}
