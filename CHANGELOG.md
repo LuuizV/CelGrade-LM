@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.5.1 — Regras de práticas e rodízios
+
+- P1 e P2 exigem dois períodos de 50 minutos cada.
+- Rodízios obrigatórios vinculam ofertas e exigem blocos consecutivos no mesmo dia.
+- A visão do semestre indica pendências de regras práticas.
+
 ## 1.5.0 — Visão do semestre
 
 ### Adicionado
