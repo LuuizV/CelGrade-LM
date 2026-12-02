@@ -603,7 +603,7 @@ window.addEventListener('mouseup', event => {
     else clearDrag();
 });
 window.addEventListener('click', event => {
-    if (!suppressScheduleClick) return;
+    if (!suppressScheduleClick || !event.isTrusted) return;
     event.preventDefault();
     event.stopImmediatePropagation();
 }, true);

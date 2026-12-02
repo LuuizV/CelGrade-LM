@@ -66,6 +66,7 @@ async function testWheelDrag(win, store) {
         assert(await js("document.querySelector('#tip').textContent.includes('P1') && document.querySelector('#tip').textContent.includes('P2')"));
         await mouse('mouseReleased', end, {button:'left',buttons:0,clickCount:1});
         await waitFor(() => store.read().plans[0].lessons.every(l => l.slot===4));
+        await waitFor(() => js("document.querySelector('[data-undo-cohort=c1]')?.disabled === false"), 5000);
         await js("document.querySelector('[data-undo-cohort=c1]').click(); true");
         await waitFor(() => store.read().plans[0].lessons.every(l => l.slot===0));
     } finally {
