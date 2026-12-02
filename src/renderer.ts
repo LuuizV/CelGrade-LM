@@ -1127,7 +1127,7 @@ $('#form').onsubmit = async (e) => { e.preventDefault(); if (renamingPlan) {
     const previousPartner=old?.rotationPartner;
     if(previousPartner && previousPartner!==x.rotationPartner){
         const p=n.offers.find(o=>o.id===previousPartner);
-        if(p?.rotationPartner===x.id) delete p.rotationPartner;
+        if(p && p.rotationPartner===x.id) delete p.rotationPartner;
     }
     if(x.rotationPartner){
         const p=n.offers.find(o=>o.id===x.rotationPartner);
