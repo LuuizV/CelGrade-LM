@@ -2,6 +2,15 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.7.0 — Ordem das aulas e movimentos da grade
+
+### Adicionado
+- Ação para mover P1 e P2 juntas e desfazer com um clique.
+
+### Melhorado
+- Rolagem com a rodinha do mouse durante o arraste.
+- A teoria de cada oferta precisa terminar antes da primeira prática.
+
 ## 1.6.1 — Compatibilidade de dados e legibilidade
 
 - Compatibilidade de práticas divididas antigas sem regravar ofertas ou grades existentes.
