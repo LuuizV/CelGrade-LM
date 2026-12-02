@@ -716,3 +716,17 @@ body:has(.generation-progress) #cancel-generation { display: none; }
  .institutional-export .print-grid thead th,.institutional-export .print-grid tbody th,.institutional-export .print-slot-content { text-align:center!important; vertical-align:middle!important; }
  .institutional-export .print-slot-content { box-sizing:border-box; }
 }
+
+@media print {
+ .institutional-export .print-grid thead th,.institutional-export .print-legend thead th{font-size:12px!important}
+ .institutional-export .print-grid tbody tr.print-slot-row th{font-size:11px!important}
+ .institutional-export .print-grid .print-lesson strong{font-size:12px!important;line-height:1.13!important}
+ .institutional-export .print-grid .print-lesson span,.institutional-export .print-grid .print-lesson .print-kind{font-size:11px!important;line-height:1.13!important}
+ .institutional-export .print-grid tr.print-interval td{font-size:10px!important}
+ .institutional-export .print-legend tbody td,.institutional-export .print-room-key{font-size:11.5px!important}
+ .institutional-export .print-multiple .print-slot-content{display:grid;grid-auto-rows:minmax(0,1fr);gap:0;padding:0 4px;align-items:stretch}
+ .institutional-export .print-grid .print-multiple .print-lesson{display:flex!important;flex-direction:column;justify-content:center;min-height:0!important;overflow:hidden;padding:1px 0!important;margin:0!important}
+ .institutional-export .print-grid .print-multiple .print-lesson + .print-lesson{margin:0!important;padding:1px 0!important}
+ .institutional-export .print-grid .print-multiple .print-lesson strong{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:13px!important}
+ .institutional-export .print-grid .print-multiple .print-kind,.institutional-export .print-grid .print-multiple .print-room{line-height:12px!important}
+}

@@ -9,24 +9,13 @@ export type Resource = {
 };
 /** Localização física da sala é independente de seu nome. Registros antigos são compatíveis. */
 export function roomFields(room: Resource): {name: string; module: string} {
-  if (typeof room.module === 'string') return {name: room.name, module: room.module};
-  const legacy = /^(.+?)\s+[—-]\s+((?:M[oó]dulo\s+.+)|(?:Luiz[aã]o))$/iu.exec(room.name);
-  return legacy ? {name:legacy[1].trim(),module:legacy[2].trim()} : {name:room.name,module:''};
+  return {name:room.name,module:typeof room.module === 'string' ? room.module : ''};
 }
 export function roomLabel(room: Resource): string {
   const {name,module} = roomFields(room);
   return module.trim() ? name + ' - ' + module : name;
 }
-export function normalizeRooms(d: DB): DB {
-  // Mantém IDs, referências e disponibilidades. Normaliza nomes legados em memória;
-  // o próximo salvamento grava a separação sem alterar as grades.
-  for (const room of d.rooms || []) {
-    const parts = roomFields(room);
-    room.name = parts.name;
-    if (parts.module || room.module !== undefined) room.module = parts.module;
-  }
-  return d;
-}
+
 export type Subject = {
   id: string;
   name: string;
@@ -97,15 +86,29 @@ export function offerTeachers(o: Offer): string[] {
 export function offerTeacherLabel(d: DB, o: Offer): string {
   return offerTeachers(o).map(id => d.teachers.find(t => t.id === id)?.name ?? 'Professor não cadastrado').join(' / ');
 }
-export function offerLoads(o: Offer) {
+/** Preserva a carga normal conforme o armazenamento histórico. */
+export function storedOfferLoads(o: Offer) {
   const practice = o.practiceLoad ?? 0;
-  return { normal: o.load - practice, practice };
+  return {normal:o.load-practice,practice};
+}
+/** Compatibilidade: o formato anterior com 2 períodos em uma prática dividida
+ * é interpretado como 2 por aluno na geração atual; não reescreve os dados. */
+export function isLegacySplitLoad(o: Offer): boolean {
+  return o.splitPractice===true && o.practiceLoad===2;
+}
+export function offerLoads(o: Offer) {
+  const loads=storedOfferLoads(o);
+  return {normal:loads.normal,practice:isLegacySplitLoad(o)?loads.practice*2:loads.practice};
+}
+export function offerTotal(o: Offer) {
+  const {normal,practice}=offerLoads(o);
+  return normal+practice;
 }
 /** Regras de geração; a leitura de backups antigos não é bloqueada. */
 export function practiceRuleIssues(offers: Offer[]) {
   const issues: {offer: string; reason: string}[]=[];
   for (const o of offers) {
-    if (o.splitPractice && o.practiceLoad!==4)
+    if (o.splitPractice && offerLoads(o).practice!==4)
       issues.push({offer:o.id,reason:'Revise a oferta: informe 2 períodos práticos por aluno. P1 e P2 exigem 100 minutos cada.'});
     if (!o.rotationPartner) continue;
     const p=offers.find(a=>a.id===o.rotationPartner);
@@ -304,7 +307,7 @@ export function teacherAfternoonAvailable(teacher: Resource): number[] {
     : Array(30).fill(1);
 }
 export const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
-export function empty(): DB { return { revision: 0, periods: ['2027.1'], rooms: [], teachers: [], subjects: [], cohorts: [], offers: [], graduates: [], plans: [] }; }
+export function empty(period = new Date().getFullYear()+'.'+(new Date().getMonth()<6?'1':'2')): DB { return { revision: 0, periods: [period], rooms: [], teachers: [], subjects: [], cohorts: [], offers: [], graduates: [], plans: [] }; }
 const weekDays = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira'];
 function lessonWhen(day: number, slot: number, afternoon = false): string {
   const dayName = weekDays[day] || 'Dia inválido (' + day + ')';
@@ -346,11 +349,11 @@ export function validate(d: DB) {
   if (!d || !Number.isInteger(d.revision))
     validationError('Dados e backup', 'Revisão do banco', 'Banco inválido: número de revisão ausente ou incorreto.', 'Restaure um backup válido ou reabra os dados originais.');
   if (!Array.isArray(d.periods) || !d.periods.length)
-    validationError('Períodos letivos', 'Período', 'Nenhum período letivo foi cadastrado.', 'Cadastre um período como 2027.1.');
+    validationError('Períodos letivos', 'Período', 'Nenhum período letivo foi cadastrado.', 'Cadastre um período no formato AAAA.1 ou AAAA.2.');
   const periods = new Set<string>();
   for (const p of d.periods) {
     if (typeof p !== 'string' || !/^\d{4}\.[12]$/.test(p))
-      validationError('Períodos letivos', 'Período', 'Período inválido: "' + String(p) + '".', 'Use AAAA.1 ou AAAA.2 (ex.: 2027.1).');
+      validationError('Períodos letivos', 'Período', 'Período inválido: "' + String(p) + '".', 'Use AAAA.1 ou AAAA.2.');
     if (periods.has(p))
       validationError('Períodos letivos', 'Período', 'O período ' + p + ' foi cadastrado duas vezes.', 'Remova o período repetido.');
     periods.add(p);
@@ -472,19 +475,19 @@ export function validate(d: DB) {
   for (const c of d.cohorts) for (const p of d.periods) for (const afternoon of [false, true]) {
     const offers = d.offers.filter(o => o.cohort === c.id && o.period === p && !isAfternoon(o));
     const practical = offers.filter(o => partIsAfternoon(o, 'practice') === afternoon);
-    const splitLoads = practical.filter(o => o.splitPractice).map(o => offerLoads(o).practice);
+    const splitLoads = practical.filter(o => o.splitPractice).map(o => storedOfferLoads(o).practice);
     const split = splitLoads.reduce((n, load) => n + load, 0);
     const largest = Math.max(0, ...splitLoads);
-    const normal = afternoon ? 0 : offers.reduce((n, o) => n + offerLoads(o).normal, 0);
-    const total = normal + practical.reduce((n, o) => n + offerLoads(o).practice, 0)
+    const normal = afternoon ? 0 : offers.reduce((n, o) => n + storedOfferLoads(o).normal, 0);
+    const total = normal + practical.reduce((n, o) => n + storedOfferLoads(o).practice, 0)
       - split + Math.max(largest, Math.ceil(split / 2));
     if (total > 30)
       validationError('Turmas / etapas — ' + c.name + ' · ' + p, 'Aulas semanais de 50 minutos', 'A turma tem ' + total + ' aulas por semana ' + (afternoon ? 'à tarde' : 'pela manhã') + '. O limite é 30.', 'Reduza a carga de uma das ofertas dessa turma até o total ser no máximo 30.');
   }
   for (const r of d.rooms) for (const p of d.periods) {
     const total = d.offers.filter(o => o.period === p).reduce((n, o) => n +
-      (isAfternoon(o) && o.room === r.id ? offerLoads(o).normal : 0) +
-      (o.practiceAfternoon && o.practiceRoom === r.id ? offerLoads(o).practice : 0), 0);
+      (isAfternoon(o) && o.room === r.id ? storedOfferLoads(o).normal : 0) +
+      (o.practiceAfternoon && o.practiceRoom === r.id ? storedOfferLoads(o).practice : 0), 0);
     if (total > 30)
       validationError('Salas — ' + roomLabel(r) + ' · ' + p, 'Aulas semanais de 50 minutos', 'A sala tem ' + total + ' aulas vespertinas por semana. O limite é 30.', 'Distribua parte das ofertas vespertinas em outra sala ou reduza a carga.');
   }
@@ -603,7 +606,7 @@ export function completeness(d: DB, p: Plan) {
   const rules=practiceRuleIssues(offers);
   return offers.flatMap(o => {
     const given = p.lessons.filter(l => l.offer === o.id).reduce((n, l) => n + l.length, 0);
-    const difference = o.load - given;
+    const difference = offerTotal(o) - given;
     const actualPractice = p.lessons.filter(l => l.offer === o.id && lessonKind(l) === 'practice').reduce((n,l) => n+l.length,0);
     const expected = offerLoads(o);
     const sessionMismatch = o.splitPractice && [1,2].some(session=>{const ls=p.lessons.filter(l=>l.offer===o.id&&lessonKind(l)==='practice'&&l.practiceSession===session);return ls.length!==1||ls[0].length!==2;});
@@ -711,7 +714,7 @@ export function graduateChanges(d: DB, before: Plan, after: Plan): string[] {
       const found=new Set<string>();
       for(const offer of available){
         const target=after.lessons.filter(l=>l.offer===offer.id);
-        if(target.reduce((n,l)=>n+l.length,0)!==offer.load)continue;
+        if(target.reduce((n,l)=>n+l.length,0)!==offerTotal(offer))continue;
         for(const selectedOffer of selected){
           for(const a of target)for(const b of after.lessons.filter(l=>l.offer===selectedOffer.id)){
             if(lessonIsAfternoon(offer,a)!==lessonIsAfternoon(selectedOffer,b)||!overlap(a,b))continue;
@@ -1053,4 +1056,3 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   throw Error(anyTimeout ? 'Limite de busca atingido; isso não prova que não existe solução.' : 'Não existe grade viável com estas disponibilidades e aulas fixas.');
 }
 export function signature(p: Plan) { return p.lessons.flatMap(l => Array.from({ length: l.length }, (_, k) => [l.offer, l.day, l.slot + k, l.room, ...(lessonKind(l)==='practice'?['practice',l.practiceSession??'',l.practiceAfternoon?'afternoon':'']:[])].join(':'))).sort().join('|'); }
-export function demo(): DB { const d = empty(); const all = () => Array(30).fill(1); d.rooms = [{ id: 'r1', name: 'Sala 101', available: all() }, { id: 'r2', name: 'Laboratório', available: all() }]; d.teachers = [{ id: 't1', name: 'Ana Oliveira', available: all() }, { id: 't2', name: 'Carlos Santos', available: all() }]; d.subjects = [{ id: 's1', name: 'Algoritmos' }, { id: 's2', name: 'Cálculo I' }, { id: 's3', name: 'Banco de Dados' }]; d.cohorts = [{ id: 'c1', name: 'Computação A', stage: 1, room: 'r1' }, { id: 'c2', name: 'Computação B', stage: 5, room: 'r2' }]; d.offers = [{ id: 'o1', subject: 's1', teacher: 't1', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o2', subject: 's2', teacher: 't2', cohort: 'c1', period: '2027.1', load: 4 }, { id: 'o3', subject: 's3', teacher: 't1', cohort: 'c2', period: '2027.1', load: 4 }]; d.graduates = [{ id: 'g1', name: 'João (exemplo)', period: '2027.1', subjects: ['s2', 's3'], active: true }]; return d; }

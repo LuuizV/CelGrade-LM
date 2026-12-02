@@ -12,6 +12,11 @@ def emit(**message):
     print(json.dumps(message, ensure_ascii=True), flush=True)
 
 
+def offer_loads(o):
+    stored = o.get("practiceLoad", 0)
+    return o["load"] - stored, (stored * 2 if o.get("splitPractice") and stored == 2 else stored)
+
+
 def build(data, diagnosis=None):
     model = cp_model.CpModel()
     period = data["period"]
@@ -60,10 +65,10 @@ def build(data, diagnosis=None):
             offer_assumptions[oid] = required_offer
             model.add_assumption(required_offer)
         teacher = teachers[o["teacher"]]
-        practice = o.get("practiceLoad", 0)
+        normal, practice = offer_loads(o)
         if o.get("splitPractice") and practice != 4:
             return None
-        tasks = [("normal", None, o["load"] - practice, o.get("room", ""))]
+        tasks = [("normal", None, normal, o.get("room", ""))]
         sessions = (1, 2) if o.get("splitPractice") else (None,)
         tasks.extend(("practice", s, practice // len(sessions), o.get("practiceRoom", "")) for s in sessions)
         for kind, session, load, required in tasks:
@@ -272,9 +277,9 @@ def teacher_block_shortages(data, offer_ids):
     for o in db["offers"]:
         if o["id"] not in offer_ids:
             continue
-        practice = o.get("practiceLoad", 0)
+        normal, practice = offer_loads(o)
         morning_or_afternoon = bool(o.get("afternoon"))
-        loads[o["teacher"], morning_or_afternoon][0] += (o["load"] - practice) // 2
+        loads[o["teacher"], morning_or_afternoon][0] += normal // 2
         if practice:
             afternoon = morning_or_afternoon or bool(o.get("practiceAfternoon"))
             periods_per_session = practice // 2
@@ -296,8 +301,8 @@ def teacher_block_shortages(data, offer_ids):
         needed = doubles + max((sum(singles) + 1) // 2, max(singles, default=0))
         if needed > len(usable) or doubles > complete:
             ids = [o["id"] for o in db["offers"] if o["id"] in offer_ids and o["teacher"] == teacher
-                   and ((bool(o.get("afternoon")) == afternoon and o["load"] > o.get("practiceLoad", 0))
-                        or (o.get("practiceLoad", 0) and
+                   and ((bool(o.get("afternoon")) == afternoon and offer_loads(o)[0] > 0)
+                        or (offer_loads(o)[1] and
                             bool(o.get("afternoon") or o.get("practiceAfternoon")) == afternoon))]
             shortages.append(dict(teacher=teacher, afternoon=afternoon, needed=needed, available=len(usable),
                                   doubles=doubles, complete=complete, blocks=usable, offers=ids))
