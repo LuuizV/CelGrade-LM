@@ -77,9 +77,9 @@ async function testWheelDrag(win, store) {
 async function testConsecutiveBlocks(win, store) {
     const js = code => win.webContents.executeJavaScript(code);
     for (const scenario of [
-        {free:4, kind:'normal', afternoon:true, expected:[0,2]},
-        {free:6, kind:'normal', afternoon:false, expected:[0,4]},
-        {free:4, kind:'practice', afternoon:true, expected:[0,2]}
+        {slots:[0,1,6,7], kind:'normal', afternoon:true, expected:[[0,0],[1,0]]},
+        {slots:[0,1,6,7], kind:'normal', afternoon:false, expected:[[0,0],[1,0]]},
+        {slots:[0,1,2,3], kind:'practice', afternoon:true, expected:[[0,0],[0,2]]}
     ]) {
         const db = demo();
         db.revision = store.read().revision;
@@ -88,16 +88,19 @@ async function testConsecutiveBlocks(win, store) {
         const teacher = db.teachers[0], offer = db.offers[0];
         if (scenario.kind === 'practice') Object.assign(offer,{practiceLoad:4,practiceAfternoon:true});
         else if (scenario.afternoon) Object.assign(offer,{afternoon:true,cohort:'',room:'r1'});
-        teacher[scenario.afternoon ? 'afternoonAvailable' : 'available'] =
-            Array.from({length:30}, (_, slot) => Number(slot < scenario.free));
+        const shift = scenario.afternoon ? 'afternoonAvailable' : 'available';
+        teacher[shift] = Array(30).fill(1);
+        offer.secondTeacher=db.teachers[1].id;
+        db.teachers[1][shift] = Array.from({length:30}, (_, slot) => Number(scenario.slots.includes(slot)));
         store.save(db);
         await win.loadFile(path.join(appRoot, 'web/index.html'));
         await waitFor(() => js("Boolean(document.querySelector('#generate'))"));
         await js("document.querySelector('#generate').click(); true");
         await waitFor(() => store.read().plans.length > 0);
         const lessons = store.read().plans[0].lessons;
-        assert.deepEqual(lessons.map(l => [l.day,l.slot]).sort(), scenario.expected.map(slot=>[0,slot]));
+        assert.deepEqual(lessons.map(l => [l.day,l.slot]).sort(), scenario.expected);
         assert(lessons.every(l => Core.lessonKind(l)===scenario.kind));
+        assert.deepEqual(Core.hardIssues(db,lessons),[]);
         await waitFor(() => js("document.querySelector('#cancel-generation').hidden"));
     }
 }

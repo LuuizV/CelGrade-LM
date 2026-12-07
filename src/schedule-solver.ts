@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
-import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation,
+import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation, offerTeachers, offerTeacherLabel,
     roomLabel, shiftTimes, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
@@ -40,7 +40,7 @@ function describeInfeasible(db: DB, fixed: Lesson[], detail: InfeasibleDiagnosti
     for (const row of detail.shortages ?? []) {
         const offer = db.offers.find(o => o.id === row.offer);
         if (!offer) continue;
-        const teacher = db.teachers.find(t => t.id === offer.teacher)?.name;
+        const teacher = offerTeacherLabel(db,offer);
         const room = db.rooms.find(r => r.id === offerLocation(offer, row.kind));
         const kind = row.kind === 'normal' ? 'aulas normais' : row.split ? 'P1 e P2' : 'prática' + (row.session ? ' P' + row.session : '');
         const unit = row.split ? 'blocos duplos distintos' : row.length === 2 ? 'blocos duplos' : 'períodos';
@@ -55,7 +55,7 @@ function describeInfeasible(db: DB, fixed: Lesson[], detail: InfeasibleDiagnosti
             const o = db.offers.find(offer => offer.id === id);
             if (!o) continue;
             const resources = [db.cohorts.find(c => c.id === o.cohort)?.name,
-                db.teachers.find(t => t.id === o.teacher)?.name,
+                offerTeacherLabel(db,o),
                 ...db.rooms.filter(r => r.id === o.room || r.id === o.practiceRoom).map(roomLabel)];
             lines.push([title(id), ...resources.filter(Boolean)].join(' · '));
         }
@@ -124,7 +124,7 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
                 throw Error('Aulas fixadas excedem a carga cadastrada.');
         }
         for (const teacher of db.teachers) for (const afternoon of [false, true]) {
-            const load = offers.filter(o => o.teacher === teacher.id).reduce((sum, o) => {
+            const load = offers.filter(o => offerTeachers(o).includes(teacher.id)).reduce((sum, o) => {
                 const loads = offerLoads(o);
                 return sum + (partIsAfternoon(o, 'normal') === afternoon ? loads.normal : 0)
                     + (partIsAfternoon(o, 'practice') === afternoon ? loads.practice : 0);
@@ -141,12 +141,12 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
             if (load > available)
                 throw Error(roomLabel(room) + ' precisa de ' + load + ' períodos práticos e tem ' + available + ' disponíveis.');
             for (const offer of practice) {
-                const availableToTeacher = db.teachers.find(t => t.id === offer.teacher)!.available;
-                const common = room.available.filter((slot, i) => slot && availableToTeacher[i]).length;
+                const availableToTeachers = offerTeachers(offer).map(id=>db.teachers.find(t=>t.id===id)!.available);
+                const common = room.available.filter((slot, i) => slot && availableToTeachers.every(a=>a[i])).length;
                 const required = offerLoads(offer).practice;
                 if (required > common) {
                     const subject = db.subjects.find(x => x.id === offer.subject)!.name;
-                    throw Error(subject + ' precisa de ' + required + ' períodos práticos. O docente e ' +
+                    throw Error(subject + ' precisa de ' + required + ' períodos práticos. Os docentes da oferta e ' +
                         roomLabel(room) + ' compartilham apenas ' + common + ' horários disponíveis.');
                 }
             }

@@ -238,13 +238,15 @@ test('excluir uma sala preserva ofertas e outras alternativas e permite restaura
  assert(impact.some(i=>i.includes(p.name)));
 });
 
-test('pendências docentes consideram duplas completas, turno e professor principal',()=>{
+test('pendências docentes consideram duplas completas, turno e ambos os professores',()=>{
  const d=demo(), t=d.teachers[0],o=d.offers[0],period=o.period;
  d.offers=[o]; o.load=8; o.secondTeacher=d.teachers[1].id;
  t.available=Array.from({length:30},(_,i)=>Number([0,1,2,3,4,5,6,8].includes(i)));
  d.teachers[1].available.fill(0);
  const read=()=>C.semesterTeacherIssues(d,period);
- assert.equal(read().length,1);assert.match(read()[0].reasons[0],/Déficit: 1/);
+ assert.equal(read().length,2);assert.match(read()[0].reasons[0],/Déficit: 1/);
+ assert.equal(read()[1].teacher,d.teachers[1].id);assert.match(read()[1].reasons[0],/Déficit: 4/);
+ d.teachers[1].available.fill(1);
  assert.deepEqual(C.semesterTeacherIssues(d,'2028.1'),[]);
  t.available[7]=1;assert.deepEqual(read(),[]);
  o.practiceAfternoon=true;o.load=12;o.practiceLoad=4;o.splitPractice=true;
@@ -304,15 +306,15 @@ test('todas as teóricas precedem a prática e um cadeado incompatível indica a
  const d=demo(), o=d.offers[0];
  d.offers=[o]; d.graduates=[];
  Object.assign(o,{load:6,practiceLoad:2,practiceAfternoon:true,room:'r1',practiceRoom:'r2'});
- d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<2||(i>=4&&i<6)));
- d.teachers[0].afternoonAvailable=Array.from({length:30},(_,i)=>Number(i<2));
+ d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<2||(i>=6&&i<8)));
+ d.teachers[0].afternoonAvailable=Array.from({length:30},(_,i)=>Number(i>=6&&i<8));
  const p=C.generate(d,d.periods[0],undefined,1);
- assert.deepEqual(p.lessons.map(l=>l.day),[0,0,0]);
+ assert.deepEqual(p.lessons.map(l=>l.day).sort(),[0,1,1]);
  assert.deepEqual(C.hardIssues(d,p.lessons),[]);
- const theory=p.lessons.find(l=>C.lessonKind(l)==='normal');
+ const theory=p.lessons.find(l=>C.lessonKind(l)==='normal'&&l.day===0);
  d.teachers[0].available.fill(1);
- assert(C.move(d,p,theory.id,1,0,'r1').red.some(x=>x.includes('teóricas')));
- const fixed={...p,lessons:p.lessons.map(l=>l.id===theory.id?{...l,day:1,locked:true}:{...l,locked:true})};
+ assert(C.move(d,p,theory.id,2,0,'r1').red.some(x=>x.includes('teóricas')));
+ const fixed={...p,lessons:p.lessons.map(l=>l.id===theory.id?{...l,day:2,locked:true}:{...l,locked:true})};
  assert.throws(()=>C.generate(d,d.periods[0],fixed,2),/teóricas/);
 });
 
@@ -336,19 +338,38 @@ test('movimento conjunto preserva a distância e inclui a oferta parceira do rod
  assert(p.lessons.every(l=>l.day===source.day));
 });
 
-test('prefere separar teóricas, mas aceita quatro períodos seguidos quando necessário', () => {
+test('teóricas da mesma oferta exigem dias distintos; práticas preservadas', () => {
  const d=demo(), o=d.offers[0]; d.offers=[o]; d.graduates=[];
- d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<4));
- const limited=C.generate(d,d.periods[0],undefined,1);
- assert.deepEqual(limited.lessons.map(l=>l.slot).sort(),[0,2]);
- assert.deepEqual(C.hardIssues(d,limited.lessons),[]);
- d.teachers[0].available[4]=d.teachers[0].available[5]=1;
+ d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<6));
+ assert.throws(()=>C.generate(d,d.periods[0],undefined,1),/Não existe grade viável/);
+ d.teachers[0].available[6]=d.teachers[0].available[7]=1;
  const p=C.generate(d,d.periods[0],undefined,1);
- assert.deepEqual(p.lessons.map(l=>l.slot).sort(),[0,4]);
- assert.deepEqual(C.move(d,p,p.lessons[1].id,0,2,'r1').red,[]);
+ assert.equal(new Set(p.lessons.map(l=>l.day)).size,2);
+ const a=p.lessons[0], b=p.lessons[1];
+ const sameDay={...b,day:a.day,slot:(a.slot+2)%6};
+ assert(C.hardIssues(d,[a,sameDay]).some(x=>x.includes('dias diferentes')));
+ assert(C.move(d,p,b.id,a.day,(a.slot+2)%6,'r1').red.some(x=>x.includes('dias diferentes')));
+ assert.throws(()=>C.generate(d,d.periods[0],{...p,lessons:[{...a,locked:true},{...sameDay,locked:true}]},1),/dias diferentes/);
  Object.assign(o,{practiceLoad:4, practiceAfternoon:true,practiceRoom:'r1'});
  d.teachers[0].afternoonAvailable=Array.from({length:30},(_,i)=>Number(i<4));
  const practice=C.generate(d,d.periods[0],undefined,1);
  assert.deepEqual(practice.lessons.map(l=>l.slot).sort(),[0,2]);
  assert.equal(C.quality(d,practice).consecutiveTheory,0);
+});
+
+test('professores duplos: disponibilidade comum, choque e cadeados',()=>{
+ const d=demo(),o=d.offers[0],other=d.offers[2];
+ d.offers=[o,other];d.graduates=[];o.load=2;other.load=2;o.secondTeacher='t2';other.teacher='t2';
+ d.teachers[1].available=Array.from({length:30},(_,i)=>Number(i===6||i===7||i===12||i===13));
+ const p=C.generate(d,o.period,undefined,8);
+ assert.deepEqual(C.hardIssues(d,p.lessons),[]);
+ assert(p.lessons.every(l=>[1,2].includes(l.day)&&l.slot===0));
+ const a=p.lessons.find(l=>l.offer===o.id),b=p.lessons.find(l=>l.offer===other.id);
+ assert.notEqual(a.day,b.day);
+ assert(C.hardIssues(d,[a,{...b,day:a.day}]).some(x=>x.includes('Carlos Santos')&&x.includes('já está dando aula')));
+ assert(C.move(d,p,b.id,a.day,a.slot,'r2').red.some(x=>x.includes('Carlos Santos')));
+ assert(C.hardIssues(d,[{...a,day:0}]).some(x=>x.includes('Carlos Santos')&&x.includes('disponível')));
+ assert.throws(()=>C.generate(d,o.period,{...p,lessons:[{...a,day:0,locked:true}]},1),/Carlos Santos/);
+ d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<2));
+ assert.throws(()=>C.generate(d,o.period,undefined,1),/Não existe grade viável/);
 });

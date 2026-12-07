@@ -17,6 +17,10 @@ def offer_loads(o):
     return o["load"] - stored, (stored * 2 if o.get("splitPractice") and stored == 2 else stored)
 
 
+def offer_teachers(o):
+    return list(dict.fromkeys([o['teacher']] + ([o['secondTeacher']] if o.get('secondTeacher') else [])))
+
+
 def build(data, diagnosis=None):
     model = cp_model.CpModel()
     period = data["period"]
@@ -51,14 +55,15 @@ def build(data, diagnosis=None):
             else:
                 model.add(boundary <= week_slot).only_enforce_if(v)
         if kind == "normal":
-            theory_blocks[o["id"], shift, start].append(v)
+            theory_blocks[o["id"], lesson["day"]].append(v)
         if session is not None:
             key = (shift, o["cohort"], start // 2)
             if key not in block_phase:
                 block_phase[key] = model.new_bool_var("")
             model.add(block_phase[key] == session - 1).only_enforce_if(v)
         for s in range(start, start + lesson["length"]):
-            resources["teacher", shift, o["teacher"], s].append(v)
+            for tid in offer_teachers(o):
+                resources["teacher", shift, tid, s].append(v)
             if lesson["room"]:
                 resources["room", shift, lesson["room"], s].append(v)
             occupancy[o["id"], kind, session, shift * 30 + s].append(v)
@@ -76,7 +81,7 @@ def build(data, diagnosis=None):
             assumptions[required_offer.index] = oid
             offer_assumptions[oid] = required_offer
             model.add_assumption(required_offer)
-        teacher = teachers[o["teacher"]]
+        offer_staff = [teachers[tid] for tid in offer_teachers(o)]
         normal, practice = offer_loads(o)
         if o.get("splitPractice") and practice != 4:
             return None
@@ -86,7 +91,7 @@ def build(data, diagnosis=None):
         for kind, session, load, required in tasks:
             practice_afternoon = kind == "practice" and o.get("practiceAfternoon", False)
             shift = int(bool(o.get("afternoon") or practice_afternoon))
-            available = teacher.get("afternoonAvailable", [1] * 30) if shift else teacher["available"]
+            availability = [t.get("afternoonAvailable", [1] * 30) if shift else t["available"] for t in offer_staff]
             remaining = load - sum(
                 l["length"] for l in fixed
                 if l["offer"] == oid and l.get("kind", "normal") == kind and l.get("practiceSession") == session
@@ -106,7 +111,7 @@ def build(data, diagnosis=None):
                     if start % 6 + length > 6 or (length == 2 and start % 2):
                         continue
                     slots = range(start, start + length)
-                    if not all(available[s] for s in slots):
+                    if not all(a[s] for a in availability for s in slots):
                         continue
                     eligible_rooms = [""] if required is None else [required] if required else rooms
                     for rid in eligible_rooms:
@@ -147,7 +152,7 @@ def build(data, diagnosis=None):
         if (not p or partner == oid or p.get("rotationPartner") != oid or
             not o.get("splitPractice") or not p.get("splitPractice") or
             not o.get("cohort") or o["cohort"] != p["cohort"] or
-            o["subject"] == p["subject"] or o["teacher"] == p["teacher"] or
+            o["subject"] == p["subject"] or set(offer_teachers(o)) & set(offer_teachers(p)) or
             (o.get("practiceRoom") and o.get("practiceRoom") == p.get("practiceRoom")) or
             bool(o.get("practiceAfternoon")) != bool(p.get("practiceAfternoon"))):
             return None
@@ -168,15 +173,10 @@ def build(data, diagnosis=None):
             if guards:
                 constraint.only_enforce_if(guards)
 
+    # Cada oferta pode ocupar somente um bloco teórico por dia.
+    for values in theory_blocks.values():
+        model.add_at_most_one(values)
     consecutive_theory = []
-    for (oid, shift, start), values in theory_blocks.items():
-        following = theory_blocks.get((oid, shift, start + 2))
-        if start % 6 >= 4 or not following:
-            continue
-        adjacent = model.new_bool_var("")
-        model.add(sum(values + following) == 2).only_enforce_if(adjacent)
-        model.add(sum(values + following) <= 1).only_enforce_if(adjacent.Not())
-        consecutive_theory.append(adjacent)
 
     for values in resources.values():
         model.add_at_most_one(values)
@@ -303,17 +303,18 @@ def teacher_block_shortages(data, offer_ids):
             continue
         normal, practice = offer_loads(o)
         morning_or_afternoon = bool(o.get("afternoon"))
-        loads[o["teacher"], morning_or_afternoon][0] += normal // 2
-        if practice:
-            afternoon = morning_or_afternoon or bool(o.get("practiceAfternoon"))
-            periods_per_session = practice // 2
-            demand = loads[o["teacher"], afternoon]
-            if o.get("splitPractice"):
-                demand[0] += (periods_per_session // 2) * 2
-                if periods_per_session % 2:
-                    demand[1].append(2)
-            else:
-                demand[0] += periods_per_session
+        for tid in offer_teachers(o):
+            loads[tid, morning_or_afternoon][0] += normal // 2
+            if practice:
+                afternoon = morning_or_afternoon or bool(o.get("practiceAfternoon"))
+                periods_per_session = practice // 2
+                demand = loads[tid, afternoon]
+                if o.get("splitPractice"):
+                    demand[0] += (periods_per_session // 2) * 2
+                    if periods_per_session % 2:
+                        demand[1].append(2)
+                else:
+                    demand[0] += periods_per_session
 
     shortages = []
     for (teacher, afternoon), (doubles, singles) in loads.items():
@@ -324,7 +325,7 @@ def teacher_block_shortages(data, offer_ids):
         usable = [i for i, block in enumerate(blocks) if any(block)]
         needed = doubles + max((sum(singles) + 1) // 2, max(singles, default=0))
         if needed > len(usable) or doubles > complete:
-            ids = [o["id"] for o in db["offers"] if o["id"] in offer_ids and o["teacher"] == teacher
+            ids = [o["id"] for o in db["offers"] if o["id"] in offer_ids and teacher in offer_teachers(o)
                    and ((bool(o.get("afternoon")) == afternoon and offer_loads(o)[0] > 0)
                         or (offer_loads(o)[1] and
                             bool(o.get("afternoon") or o.get("practiceAfternoon")) == afternoon))]

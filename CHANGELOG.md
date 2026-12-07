@@ -2,6 +2,12 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.7.3 — Distribuição teórica e professores duplos
+
+### Corrigido
+- Blocos teóricos da mesma oferta devem ocorrer em dias diferentes na geração e na edição; práticas mantêm suas regras.
+- O gerador e a validação consideram disponibilidade e conflitos de todos os professores da oferta.
+
 ## 1.7.2 — Preferência por blocos teóricos separados
 
 ### Corrigido

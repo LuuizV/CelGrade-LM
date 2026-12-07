@@ -372,7 +372,7 @@ test('offers, cohorts and rooms can be sorted without reordering stored records'
     } finally { await a.close(); }
 });
 
-test('a second professor is visible in the offer and schedule, with only the principal used by generation',async()=>{
+test('a second professor is visible in the offer and schedule, and both professors used by generation',async()=>{
  const a=await app(d=>{d.teachers.push({id:'t3',name:'Clara Apoio',available:Array(30).fill(0)});});
  try{
   const {w,$,store}=a;
@@ -388,9 +388,7 @@ test('a second professor is visible in the offer and schedule, with only the pri
   await tick();
   const db=store.read();
   assert.equal(db.offers[0].secondTeacher,'t3');
-  const candidate=C.generate(db,db.periods[0],undefined,1);
-  assert.deepEqual(C.hardIssues(db,candidate.lessons),[]);
-  assert.deepEqual(C.completeness(db,candidate),[]);
+  assert.throws(()=>C.generate(db,db.periods[0],undefined,1),/Clara Apoio/);
   $('[data-page=schedule]').click();
   assert($('.lesson[data-lesson=a]').textContent.includes('Clara Apoio'));
   $('[data-page=offers]').click();

@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.7.3",
+    "date": "2026-12-07",
+    "title": "Distribuição teórica e professores duplos",
+    "changes": {
+      "Corrigido": [
+        "Blocos teóricos da mesma oferta devem ocorrer em dias diferentes na geração e na edição; práticas mantêm suas regras.",
+        "O gerador e a validação consideram disponibilidade e conflitos de todos os professores da oferta."
+      ]
+    }
+  },
+  {
     "version": "1.7.2",
     "date": "2026-12-02",
     "title": "Preferência por blocos teóricos separados",

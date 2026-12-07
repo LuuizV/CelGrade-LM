@@ -116,8 +116,8 @@ export function practiceRuleIssues(offers: Offer[]) {
         !o.cohort || o.cohort!==p.cohort || o.period!==p.period || o.subject===p.subject ||
         partIsAfternoon(o,'practice')!==partIsAfternoon(p,'practice'))
       issues.push({offer:o.id,reason:'Rodízio inválido: escolha outra disciplina com prática dividida na mesma turma, período e turno.'});
-    else if (o.teacher===p.teacher || (!!o.practiceRoom && o.practiceRoom===p.practiceRoom))
-      issues.push({offer:o.id,reason:'Rodízio exige professores principais e laboratórios distintos.'});
+    else if (offerTeachers(o).some(id=>offerTeachers(p).includes(id)) || (!!o.practiceRoom && o.practiceRoom===p.practiceRoom))
+      issues.push({offer:o.id,reason:'Rodízio exige professores e laboratórios distintos.'});
   }
   return issues;
 }
@@ -153,7 +153,7 @@ export function semesterTeacherIssues(db: DB, period: string) {
   for (const teacher of db.teachers) for (const afternoon of [false,true]) {
     let doubles=0;
     const linked = new Set<string>(), reasons: string[]=[];
-    for (const o of offers.filter(o=>o.teacher===teacher.id)) {
+    for (const o of offers.filter(o=>offerTeachers(o).includes(teacher.id))) {
       const loads=offerLoads(o);
       for (const kind of ['normal','practice'] as const) {
         if (!loads[kind] || partIsAfternoon(o,kind)!==afternoon) continue;
@@ -224,7 +224,7 @@ export function isSplitPractice(o: Offer, l: Lesson): boolean {
 }
 export function canShareCohort(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean {
   return a.cohort === b.cohort && a.subject !== b.subject &&
-    a.teacher !== b.teacher && (!la.room || !lb.room || la.room !== lb.room) &&
+    !offerTeachers(a).some(id=>offerTeachers(b).includes(id)) && (!la.room || !lb.room || la.room !== lb.room) &&
     (!a.rotationPartner && !b.rotationPartner || a.rotationPartner===b.id && b.rotationPartner===a.id) &&
     isSplitPractice(a, la) && isSplitPractice(b, lb) &&
     !!la.practiceSession && la.practiceSession === lb.practiceSession;
@@ -558,9 +558,10 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkS
       issues.add('Uma aula está ligada a uma disciplina que não está cadastrada.');
       continue;
     }
-    const r = d.rooms.find(x => x.id === a.room), t = d.teachers.find(x => x.id === o.teacher);
-    if ((!r && a.room !== '') || !t) {
-      issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': ' + (!t ? 'o professor não está cadastrado.' : 'a sala não está cadastrada.'));
+    const r = d.rooms.find(x => x.id === a.room);
+    const teachers = offerTeachers(o).map(id=>d.teachers.find(x=>x.id===id));
+    if ((!r && a.room !== '') || teachers.some(t=>!t)) {
+      issues.add((d.subjects.find(x => x.id === o.subject)?.name || o.subject) + ': ' + (teachers.some(t=>!t) ? 'o professor não está cadastrado.' : 'a sala não está cadastrada.'));
       continue;
     }
     if ((!focus || focus.has(a.id)) && (a.day < 0 || a.day > 4 || a.slot < 0 || a.slot + a.length > 6 || (a.length === 2 && a.slot % 2 !== 0)))
@@ -570,13 +571,15 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkS
       issues.add((d.subjects.find(s=>s.id===o.subject)?.name || o.subject)+': P1 e P2 exigem um bloco de 100 minutos cada.');
     if (lessonKind(a) === 'practice' && (isAfternoon(o) || afternoon !== partIsAfternoon(o, 'practice')) && (!focus || focus.has(a.id)))
       issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) + ': prática fora do turno configurado. Regenere a grade.');
-    const teacherAvail = afternoon ? teacherAfternoonAvailable(t) : t.available;
     for (let k = 0; k < a.length && (!focus || focus.has(a.id)); k++) {
       // Salas são sempre consideradas disponíveis no turno vespertino.
       if (!afternoon && r && !r.available[a.day * 6 + a.slot + k])
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': a sala ' + roomLabel(r) + ' não está marcada como disponível no cadastro.');
-      if (!teacherAvail[a.day * 6 + a.slot + k])
-        issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': ' + t.name + ' não está marcado como disponível no cadastro.');
+      for (const t of teachers) {
+        const available = afternoon ? teacherAfternoonAvailable(t!) : t!.available;
+        if (!available[a.day * 6 + a.slot + k])
+          issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': ' + t!.name + ' não está marcado como disponível no cadastro.');
+      }
     }
     for (let j = 0; j < i; j++) {
       const b = lessons[j], ob = d.offers.find(x => x.id === b.offer);
@@ -589,14 +592,16 @@ export function hardIssues(d: DB, lessons: Lesson[], focus?: Set<string>, checkS
           issues.add((d.subjects.find(s => s.id === o.subject)?.name || o.subject) +
             ': todas as aulas teóricas devem terminar antes da primeira prática.');
       }
+      if (a.offer===b.offer && a.day===b.day && lessonKind(a)==='normal' && lessonKind(b)==='normal')
+        issues.add((d.subjects.find(s=>s.id===o.subject)?.name || o.subject)+': os blocos teóricos da mesma oferta devem ocorrer em dias diferentes.');
       if (afternoon !== otherAfternoon) continue;
       if (splitBlockConflict(o, a, ob, b))
         issues.add('Práticas P1 e P2 da mesma turma precisam ficar em blocos duplos diferentes.');
       if (!overlap(a, b)) continue;
       if (r && a.room === b.room)
         issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': a sala ' + roomLabel(r) + ' já está ocupada por ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
-      if (o.teacher === ob.teacher)
-        issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': o professor ' + t.name + ' já está dando aula de ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
+      for (const t of teachers) if (offerTeachers(ob).includes(t!.id))
+        issues.add((d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ': o professor ' + t!.name + ' já está dando aula de ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + '.');
       if (o.cohort && o.cohort === ob.cohort && !canShareCohort(o,a,ob,b))
         issues.add('Choque na turma: ' + d.cohorts.find(x => x.id === o.cohort)?.name + ' tem ' + (d.subjects.find(x=>x.id===o.subject)?.name || o.subject) + ' e ' + (d.subjects.find(x=>x.id===ob.subject)?.name || ob.subject) + ' ao mesmo tempo.');
     }
@@ -898,7 +903,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     const shiftParts = parts.filter(part => Number(part.afternoon) === shift);
     const shiftSuffix = shift ? ' no turno vespertino' : '';
     for (const teacher of d.teachers) {
-      const load = shiftParts.filter(part => part.offer.teacher === teacher.id).reduce((n, part) => n + part.load, 0);
+      const load = shiftParts.filter(part => offerTeachers(part.offer).includes(teacher.id)).reduce((n, part) => n + part.load, 0);
       const free = bitCount(teacherFree[shift][ti.get(teacher.id)!]);
       if (load > free)
         throw Error(teacher.name + ' precisa de ' + load + ' aulas' + shiftSuffix + ', mas tem apenas ' + free + ' horários disponíveis.');
@@ -923,8 +928,6 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
   const deadline = start + 3000;
   {
     let expired = false, nodes = 0;
-    let separateTheory = offers.some(o => offerLoads(o).normal >= 4);
-    const preferenceDeadline = start + 500;
     const tb = [d.teachers.map(() => 0), d.teachers.map(() => 0)];
     const rb = [d.rooms.map(() => 0), d.rooms.map(() => 0)];
     const cb = [d.cohorts.map(() => 0), d.cohorts.map(() => 0)];
@@ -939,7 +942,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
         throw Error('Oferta de aula fixa não encontrada.');
       const sh = lessonIsAfternoon(o,l) ? 1 : 0;
       const m = lessonBitMask(l);
-      tb[sh][ti.get(o.teacher)!] |= m;
+      for (const id of offerTeachers(o)) tb[sh][ti.get(id)!] |= m;
       if (l.room) rb[sh][ri.get(l.room)!] |= m;
       const cIdx = o.cohort ? ci.get(o.cohort) : undefined;
       if (cIdx !== undefined) {
@@ -961,7 +964,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       split: boolean;
       session?: 1 | 2;
       shift: 0 | 1;
-      t: number;
+      t: number[];
       c: number;
       s: number;
       length: number;
@@ -984,14 +987,14 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       const c = o.cohort ? (ci.get(o.cohort) ?? -1) : -1;
       const preferred = fixedRoom >= 0 ? fixedRoom : (c >= 0 ? (ri.get(d.cohorts[c].room) ?? -1) : -1);
       while (remaining) {
-        const length = Math.min(2,remaining), t = ti.get(o.teacher)!;
+        const length = Math.min(2,remaining), t = offerTeachers(o).map(id=>ti.get(id)!);
         const choices: Choice[] = [];
         for (let day = 0; day < 5; day++)
           for (let sl = 0; sl <= 6 - length; sl++) {
             if (length === 2 && sl % 2)
               continue;
             const start = day * 6 + sl, mask = ((1 << length) - 1) << start;
-            if ((teacherFree[shift][t] & mask) !== mask)
+            if (t.some(i=>(teacherFree[shift][i] & mask)!==mask))
               continue;
             if (requestedRoom === null) {
               choices.push({ start, room: withoutRoom, mask, tie: random() });
@@ -1012,7 +1015,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
     function search(left: number): boolean {
       if (!left)
         return true;
-      if (++nodes > 150000 || Date.now() > (separateTheory ? preferenceDeadline : deadline)) {
+      if (++nodes > 150000 || Date.now() > deadline) {
         expired = true;
         return false;
       }
@@ -1024,7 +1027,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
           if (seen.has(key))
             continue;
           seen.add(key);
-          const busy = tb[task.shift][task.t] | (task.c >= 0 ? cb[task.shift][task.c] : 0);
+          const busy = task.t.reduce((mask,i)=>mask|tb[task.shift][i],0) | (task.c >= 0 ? cb[task.shift][task.c] : 0);
           const valid = task.choices.filter(ch => {
             if (ch.mask & (busy | rb[task.shift][ch.room])) return false;
             const day = Math.floor(ch.start / 6), slot = ch.start % 6;
@@ -1033,8 +1036,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
               if (l.offer !== task.o.id) return false;
               const afternoon = lessonIsAfternoon(task.o, l);
               if (lessonKind(l) === task.kind)
-                return separateTheory && task.kind === 'normal' &&
-                  consecutiveTheoryBlocks(l, {day, slot, length: task.length});
+                return task.kind === 'normal' && l.day===day;
               const other = weeklySlot(l.day, l.slot, afternoon);
               return task.kind === 'normal' ? start + task.length > other : other + l.length > start;
             })) return false;
@@ -1079,7 +1081,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
         return { ch, score: conflict * 8 + (consecutive ? 4 : 0) + (task.preferred >= 0 && ch.room !== task.preferred ? 2 : 0) + ch.tie - shared * 4 }; }).sort((a, b) => a.score - b.score);
       used[best] = true;
       for (const { ch } of scored) {
-        tb[task.shift][task.t] |= ch.mask;
+        for (const i of task.t) tb[task.shift][i] |= ch.mask;
         if (task.c >= 0) {
           if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.shift][task.c][ch.start+k]++;
           else cb[task.shift][task.c] |= ch.mask;
@@ -1091,7 +1093,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
         if (search(left - 1))
           return true;
         lessons.pop();
-        tb[task.shift][task.t] &= ~ch.mask;
+        for (const i of task.t) tb[task.shift][i] &= ~ch.mask;
         if (task.c >= 0) {
           if (task.split) for (let k=0;k<task.length;k++) splitCounts[task.shift][task.c][ch.start+k]--;
           else cb[task.shift][task.c] &= ~ch.mask;
@@ -1105,12 +1107,7 @@ export function generate(d: DB, period: string, base: Plan | undefined, seed: nu
       used[best] = false;
       return false;
     }
-    let found = search(tasks.length);
-    if (!found && separateTheory) {
-      separateTheory = expired = false;
-      nodes = 0;
-      found = search(tasks.length);
-    }
+    const found = search(tasks.length);
     if (found) {
       const created = new Date();
       return { id: uid(), name: 'Alternativa ' + period + ' - ' + created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', hour12: false }), period, lessons, created: created.toISOString() };
