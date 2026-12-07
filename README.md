@@ -11,121 +11,161 @@
   <a href="https://github.com/LuuizV/CelGrade-LM-Releases/releases/latest"><img src="https://img.shields.io/github/v/release/LuuizV/CelGrade-LM-Releases?label=vers%C3%A3o" alt="Última versão publicada"></a>
   <img src="https://img.shields.io/badge/plataforma-Windows%20x64-135F49" alt="Windows x64">
   <img src="https://img.shields.io/badge/dados-locais-135F49" alt="Dados locais">
-  <a href="https://github.com/LuuizV/CelGrade-LM/actions/workflows/windows.yml"><img src="https://github.com/LuuizV/CelGrade-LM/actions/workflows/windows.yml/badge.svg" alt="Workflow de instalação e testes"></a>
+  <img src="https://img.shields.io/badge/solver-CP--SAT-135F49" alt="Solucionador CP-SAT">
 </p>
 
 <p align="center">
   <a href="https://github.com/LuuizV/CelGrade-LM-Releases/releases/latest"><strong>Baixar para Windows</strong></a> ·
-  <a href="docs/GUIA-DE-USO.md">Guia de uso</a> ·
-  <a href="docs/ARQUITETURA.md">Arquitetura</a> ·
-  <a href="changelog.json">Histórico de versões</a>
+  <a href="https://github.com/LuuizV/CelGrade-LM/tree/f71397bb54331c7809849409b513150185f5ade8">Código da versão 1.7.3</a> ·
+  <a href="https://github.com/LuuizV/CelGrade-LM-Releases/releases">Histórico de versões</a>
 </p>
 
 ## O projeto
 
-Montar um quadro de horários acadêmicos exige conciliar disponibilidade de professores, salas, turmas, cargas semanais e necessidades dos estudantes. Alterar uma aula pode gerar conflitos em outra parte da grade e tornar inviável a combinação de disciplinas de um formando.
+Montar um quadro de horários acadêmicos exige conciliar disponibilidades de professores, salas, turmas, cargas semanais e necessidades dos estudantes. Alterar uma aula pode gerar conflitos em outra parte da grade e comprometer a combinação de disciplinas de um formando.
 
-O **CelGrade LM** foi desenvolvido para apoiar esse processo: reúne cadastros em um único ambiente, propõe alternativas de horários, identifica incompatibilidades e permite que uma pessoa responsável revise o resultado antes de adotá-lo. O objetivo é **auxiliar a tomada de decisão**, não substituir a avaliação da coordenação ou garantir uma solução matematicamente ótima.
+O **CelGrade LM** foi desenvolvido para apoiar esse processo: reúne cadastros em um único ambiente, gera alternativas de horários, identifica incompatibilidades e permite que a pessoa responsável revise os resultados antes de adotá-los. O objetivo é **auxiliar a tomada de decisão**, sem substituir a avaliação da coordenação acadêmica.
 
-O sistema funciona como aplicativo local para **Windows x64**. Não exige servidor, conta online ou instalação de ferramentas de desenvolvimento para quem utiliza o instalador. A consulta de novas versões usa a internet; o planejamento e os cadastros permanecem disponíveis offline.
+O aplicativo funciona localmente em **Windows x64**, sem exigir servidor, conta online ou instalação de ferramentas de desenvolvimento. O planejamento pode ser realizado offline; a consulta e o download de atualizações dependem de internet.
 
 ## Funcionalidades
 
 | Área | O que o CelGrade LM oferece |
 | --- | --- |
-| **Planejamento** | Geração e comparação de alternativas para um período letivo, com diagnóstico de conflitos e de cargas incompletas. |
-| **Cadastros** | Salas, professores, disciplinas, turmas, ofertas de disciplinas, períodos letivos e formandos. |
-| **Restrições** | Verificação de disponibilidade e de sobreposição de professores, salas e turmas. |
-| **Formandos** | Análise de compatibilidade entre as disciplinas necessárias e os horários das ofertas disponíveis. |
-| **Revisão manual** | Movimentação e troca de aulas, escolha de sala, bloqueio de aulas aprovadas e avisos antes de alterações que possam prejudicar formandos. |
-| **Alternativas** | Preservação e identificação de opções de grade para comparação. |
-| **Exportação** | Exportação em PDF, incluindo indicação de rascunho quando há pendências. |
-| **Proteção dos dados** | Banco SQLite local, backup em JSON e histórico de até 30 estados anteriores a salvamentos. |
-| **Atualizações** | Verificação de versões e instalação mediante consentimento, com backup prévio à atualização. |
+| **Planejamento** | Geração de alternativas por período letivo, com acompanhamento das etapas, cancelamento da busca e apresentação de resultados validados. |
+| **Cadastros** | Salas e módulos, professores, disciplinas com códigos, turmas, ofertas, períodos letivos e formandos. Busca e ordenação nos cadastros. |
+| **Disponibilidade** | Horários dos docentes por turno, disponibilidade matutina de salas, locais preferenciais ou definidos por oferta e revisão da capacidade semanal. |
+| **Ofertas** | Aulas teóricas e práticas, um ou dois professores, salas e laboratórios, turmas e cargas semanais. |
+| **Práticas** | Divisão em P1 e P2, rodízios entre ofertas compatíveis e possibilidade de alocar práticas à tarde. |
+| **Formandos** | Análise da compatibilidade entre ofertas das disciplinas necessárias, considerando as sessões práticas quando aplicável. |
+| **Revisão manual** | Arraste de aulas, movimentação conjunta de práticas, troca de sala, cadeados, desfazer e avisos sobre conflitos e impacto nos formandos. |
+| **Alternativas** | Comparação, renomeação e exclusão de grades; preservação de alternativas e prevenção de duplicatas. |
+| **Diagnóstico** | Indicação de conflitos, cargas incompletas, déficit de blocos, ofertas incompatíveis e possíveis impedimentos por cadeados, conforme o resultado da busca. |
+| **Exportação** | PDF e Word (DOCX editável), por turma, professor ou formando, com horários, disciplinas, professores e locais. |
+| **Proteção dos dados** | Banco SQLite local, backup JSON e histórico de até 30 estados anteriores a salvamentos. |
+| **Atualizações** | Consulta e instalação consentida de novas versões, com backup prévio à atualização. |
 
-### Regras principais
+## Regras de planejamento
 
-- A grade atual contempla **segunda a sexta**, com **seis aulas de 50 minutos** entre **07h30 e 12h40**, incluindo intervalo de **09h10 a 09h20**.
-- Uma mesma sala, turma ou professor não pode ocupar dois horários simultaneamente.
-- A disponibilidade de professores e salas é obrigatória; a sala preferencial funciona como preferência.
-- A carga semanal é expressa em **aulas de 50 minutos**, não em horas semestrais.
-- O gerador considera aulas fixadas na alternativa selecionada e busca opções conforme as regras cadastradas.
+A geração utiliza blocos de dois períodos e considera as restrições cadastradas.
 
-As restrições e os limites atuais estão detalhados no [guia de uso](docs/GUIA-DE-USO.md).
+| Turno | Horário | Intervalo |
+| --- | --- | --- |
+| Matutino | 07h30–12h40 | 09h10–09h20 |
+| Vespertino | 13h00–18h20 | 16h30–16h40 |
+
+A geração abrange segunda a sexta-feira, com seis posições de aula por turno. O matutino utiliza períodos de 50 minutos; o vespertino segue sua tabela própria de horários. A coluna de sábado nos documentos é destinada à apresentação e não amplia os dias de geração.
+
+- Todos os blocos teóricos de uma mesma oferta devem ocorrer em dias diferentes e terminar antes da primeira prática.
+- São consideradas a disponibilidade e a ocupação de todos os professores associados à oferta.
+- Professores e salas não podem estar ocupados por duas aulas simultâneas no mesmo turno. A disponibilidade das salas é verificada no matutino; no vespertino, são consideradas disponíveis.
+- A turma não pode ter aulas simultâneas, salvo práticas divididas compatíveis.
+- Aulas fixadas com cadeado são respeitadas na geração de novas alternativas; incompatibilidades podem impedir a busca.
+- A carga semanal é informada em períodos, não em horas semestrais.
+
+### Aulas práticas e rodízios
+
+A oferta matutina permite definir a carga teórica e a carga prática **por aluno**. Quando a turma é dividida, cada sessão P1 e P2 ocupa um bloco de dois períodos (100 minutos no matutino), totalizando quatro períodos práticos ministrados pelo docente. As duas sessões podem ocorrer no mesmo dia, em blocos diferentes.
+
+Práticas compatíveis de disciplinas distintas podem compartilhar um horário na mesma turma, respeitando as restrições de professores, salas e identificação das sessões. Rodízios obrigatórios vinculam duas ofertas e exigem P1 com P1 e P2 com P2 em blocos consecutivos do mesmo dia. As práticas também podem ser direcionadas ao turno vespertino. A distribuição efetiva dos estudantes entre as metades da turma permanece sob responsabilidade da coordenação.
 
 ## Instalação
 
 1. Acesse a página de [versões oficiais](https://github.com/LuuizV/CelGrade-LM-Releases/releases/latest).
-2. Baixe o arquivo **`CelGrade-LM-Setup-<versão>.exe`** correspondente à versão publicada.
-3. Execute o instalador no **Windows x64**.
-4. Abra o **CelGrade LM** pelo atalho criado e comece a cadastrar os dados ou restaurar um backup existente.
+2. Baixe o arquivo **`CelGrade-LM-Setup-<versão>.exe`** na seção Assets.
+3. Execute o instalador no Windows x64.
+4. Abra o CelGrade LM pelo atalho criado e cadastre os dados ou restaure um backup existente.
 
-> **Atenção:** o instalador atualmente não possui assinatura digital Authenticode, portanto o Windows pode exibir um aviso de editor desconhecido. Confira se o arquivo veio do repositório oficial e siga as práticas de segurança da sua instituição. Não é necessário desativar proteções do Windows.
+O instalador inclui o ambiente necessário ao funcionamento do aplicativo, inclusive o solucionador de horários. Não é necessário instalar Node.js, Python ou SQLite separadamente.
 
-**Migrando de uma versão antiga?** Faça um backup em **Dados e backup** antes de atualizar. A versão portátil 0.3 exige migração para o instalador; siga as orientações do [repositório de downloads](https://github.com/LuuizV/CelGrade-LM-Releases). Os dados ficam em uma pasta de usuário separada da pasta do programa.
+> **Segurança:** o instalador ainda não possui assinatura digital Authenticode. O Windows pode apresentar um aviso de editor desconhecido. Confira a procedência do arquivo e siga as práticas de segurança da sua instituição. Não desative as proteções do Windows.
+
+Antes de atualizar, exporte um backup JSON externo. Os cadastros ficam em um diretório de dados separado dos arquivos do programa. Para migrações de versões antigas, consulte o [repositório de downloads](https://github.com/LuuizV/CelGrade-LM-Releases).
 
 ## Primeiros passos
 
 1. Cadastre ou selecione o **período letivo**.
-2. Informe **salas e professores** e suas disponibilidades.
+2. Informe **salas e professores**, incluindo suas disponibilidades.
 3. Cadastre **disciplinas e turmas**.
-4. Crie as **ofertas** associando disciplina, professor, turma, período e carga semanal.
-5. Se necessário, cadastre **formandos** e suas disciplinas para analisar compatibilidade de horários.
-6. Gere alternativas no **Quadro de horários**, revise os avisos, fixe aulas aprovadas e ajuste a grade.
-7. Exporte o PDF e salve um backup externo dos dados.
-
-Para movimentações, critérios de cores, backups, recuperação e resolução de problemas, leia o [Guia de uso](docs/GUIA-DE-USO.md).
+4. Crie as **ofertas**, associando disciplina, docentes, período, carga semanal e turma ou sala, conforme o turno.
+5. Configure práticas e rodízios, quando necessários.
+6. Cadastre os **formandos** e as disciplinas que precisam cursar.
+7. Gere alternativas no **Quadro de horários**, revise o diagnóstico, compare os resultados e ajuste ou fixe aulas.
+8. Utilize **Salvar PDF** ou **Salvar Word** para exportar a visualização selecionada e mantenha uma cópia externa do backup JSON.
 
 ## Tecnologias e desenvolvimento
 
 | Camada | Tecnologia |
 | --- | --- |
 | Aplicativo desktop | Electron |
-| Linguagem e regras | TypeScript |
+| Linguagem e regras de negócio | TypeScript |
 | Interface | HTML, CSS e JavaScript compilado |
+| Solucionador desktop | Python e Google OR-Tools (CP-SAT) |
 | Persistência | SQLite local (`node:sqlite`) |
-| Atualização e instalador | `electron-updater` e NSIS via `electron-builder` |
-| Testes | Node.js Test Runner e JSDOM |
+| Exportações | Impressão Electron para PDF e OOXML para DOCX |
+| Atualização e instalador | `electron-updater`, NSIS e `electron-builder` |
+| Testes | Node.js Test Runner, JSDOM e testes de integração e interface Electron |
 
-Para desenvolver, é necessário **Node.js 24** e npm:
+O motor **CP-SAT** utiliza programação por restrições para buscar horários que respeitem as condições obrigatórias e melhorar os resultados segundo critérios como atendimento dos formandos e ocupação da grade. O solucionador é executado em um processo local separado. As alternativas passam por validação antes de serem salvas. O núcleo TypeScript também contém um gerador heurístico utilizado nos cenários previstos pelo projeto.
 
-```bash
+### Executar a versão publicada a partir do código
+
+A versão estável de referência desta documentação é a **1.7.3**. O código correspondente está no [commit utilizado na publicação](https://github.com/LuuizV/CelGrade-LM/tree/f71397bb54331c7809849409b513150185f5ade8); a branch principal ainda contém uma base anterior do aplicativo.
+
+Em Windows x64, com Node.js 24, npm e Python 3.12:
+
+```powershell
+git clone https://github.com/LuuizV/CelGrade-LM.git
+cd CelGrade-LM
+git checkout f71397bb54331c7809849409b513150185f5ade8
 npm ci
+python -m pip install -r solver/requirements.txt
+npm run build:solver
 npm test
+npm run test:solver
 npm start
 ```
 
-Para gerar o instalador em Windows:
+Para gerar o instalador:
 
-```bash
+```powershell
 npm run package:win
 ```
 
-Os comandos de desenvolvimento podem baixar dependências. O instalador distribuído ao usuário já inclui o necessário para executar o aplicativo.
-
-Consulte a [arquitetura técnica](docs/ARQUITETURA.md), as [orientações para contribuições](CONTRIBUTING.md) e a [documentação de atualizações](ATUALIZACOES.md).
+Os comandos de desenvolvimento podem baixar dependências. Os testes utilizam dados sintéticos; não é necessário fornecer cadastros acadêmicos reais.
 
 ## Dados, privacidade e recuperação
 
-Os cadastros e as grades são armazenados em um arquivo **`celgrade.sqlite`** na pasta de dados do usuário. O sistema não usa um serviço de sincronização de cadastros em nuvem. O aplicativo pode se conectar ao GitHub para consultar novas versões.
+Os cadastros e as grades ficam em `celgrade.sqlite`, na pasta de dados do usuário. Não existe sincronização de cadastros por um serviço remoto. O aplicativo consulta o GitHub para verificar novas versões.
 
-O histórico interno mantém até **30 estados anteriores a salvamentos**. Como ele fica no mesmo banco, **não substitui backup externo**. Prefira **Dados e backup → Exportar backup JSON** para cópias de segurança. Um backup pode conter nomes e informações de formandos: não o anexe a issues públicas.
+O histórico interno permite recuperar até 30 estados anteriores, mas está no mesmo banco e **não substitui backup externo**. Utilize **Dados e backup → Exportar backup JSON**. A compatibilidade com registros anteriores é uma preocupação do desenvolvimento; atualizações não devem exigir recadastro ou novo salvamento de registros válidos.
+
+Não publique backups, bancos SQLite ou capturas contendo informações pessoais de professores e estudantes em issues ou repositórios.
 
 ## Escopo e limitações
 
-O gerador utiliza **heurística com busca limitada**: não garante o melhor horário global nem que toda solução viável será encontrada. Ainda não contempla, entre outros pontos, múltiplos turnos, feriados, alternância quinzenal, capacidade de salas, matrículas, vagas ou uso simultâneo por vários computadores.
+O tempo de busca é limitado. Uma busca inconclusiva não equivale a uma prova de inviabilidade. O aplicativo pode indicar conflitos e restrições que impedem a geração, mas não garante encontrar uma grade em toda situação viável nem atingir a melhor solução global.
 
-O projeto está em evolução. Resultados e PDFs devem ser conferidos por quem organiza os horários antes de sua adoção institucional. Os testes automatizados não substituem a validação prática no Windows.
+A análise de formandos verifica compatibilidade de horários, não matrícula, vagas, pré-requisitos ou conclusão do curso. Não há gestão de capacidade de salas, feriados, alternância quinzenal, turno noturno ou sincronização simultânea entre computadores.
+
+As alternativas e os documentos exportados devem ser revisados pelo responsável pelo planejamento antes da adoção institucional.
 
 ## Projeto e documentação
 
-- **Código e desenvolvimento:** [LuuizV/CelGrade-LM](https://github.com/LuuizV/CelGrade-LM)
-- **Instaladores e versões oficiais:** [LuuizV/CelGrade-LM-Releases](https://github.com/LuuizV/CelGrade-LM-Releases)
-- **Registro de mudanças:** [`changelog.json`](changelog.json), utilizado pelo histórico de versões do aplicativo.
-- **Notas de avaliação anteriores:** [`REVISAO-E-TESTES.md`](REVISAO-E-TESTES.md) — documento histórico da etapa 0.3.
+- **Código-fonte da versão 1.7.3:** [repositório e revisão correspondente](https://github.com/LuuizV/CelGrade-LM/tree/f71397bb54331c7809849409b513150185f5ade8).
+- **Instaladores e versões oficiais:** [CelGrade-LM-Releases](https://github.com/LuuizV/CelGrade-LM-Releases).
+- **Histórico de mudanças:** [CHANGELOG.md](https://github.com/LuuizV/CelGrade-LM/blob/f71397bb54331c7809849409b513150185f5ade8/CHANGELOG.md) e [changelog.json](https://github.com/LuuizV/CelGrade-LM/blob/f71397bb54331c7809849409b513150185f5ade8/changelog.json).
+- **Documentação complementar:** [Guia de uso](https://github.com/LuuizV/CelGrade-LM/blob/f71397bb54331c7809849409b513150185f5ade8/docs/GUIA-DE-USO.md), [Arquitetura](https://github.com/LuuizV/CelGrade-LM/blob/f71397bb54331c7809849409b513150185f5ade8/docs/ARQUITETURA.md) e [Atualizações](https://github.com/LuuizV/CelGrade-LM/blob/f71397bb54331c7809849409b513150185f5ade8/ATUALIZACOES.md). Alguns trechos desses documentos correspondem a etapas anteriores do projeto.
+- **Suporte:** [Issues](https://github.com/LuuizV/CelGrade-LM/issues).
 
-**Autoria:** Luiz Jirardi, Marcus Filho.
+## Autoria
 
-### Licenciamento
+Desenvolvido por **Luiz Vicente Gomes Jirardi** e **Marcus Vinicius Magalhães França Filho**, estudantes de Ciência da Computação da Universidade Estadual do Sudoeste da Bahia (UESB).
 
-Este repositório ainda **não possui um arquivo de licença de software**. O fato de o código estar visível publicamente no GitHub não significa, por si só, que seu uso, modificação ou redistribuição por terceiros estejam autorizados. Uma licença poderá ser definida pelo responsável pelo projeto.
+O projeto foi idealizado e desenvolvido com o incentivo do professor **Roque Mendes Prado Trindade**, no âmbito da disciplina de Análise de Algoritmos.
+
+A identidade visual do jasmim integra a homenagem do projeto à Celina.
+
+## Licenciamento
+
+Este repositório ainda não possui um arquivo de licença de software próprio. A disponibilidade pública do código não constitui, por si só, autorização geral de uso, modificação ou redistribuição por terceiros. As dependências possuem suas respectivas licenças.
