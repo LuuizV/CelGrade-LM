@@ -889,7 +889,10 @@ async function generateDesktop(
         }
     } catch (error) {
         await pending;
-        message = explainError(error, 'Geração de grade');
+        const details = explainError(error, 'Geração de grade').split('\n').filter(Boolean);
+        message = details.shift() || 'Não foi possível gerar a grade.';
+        diagnosis = details.length ? details : [message];
+        lastDiagnosis={revision:db.revision,period,label:attemptLabel,reasons:diagnosis};
         bad = true;
     } finally {
         unsubscribe();

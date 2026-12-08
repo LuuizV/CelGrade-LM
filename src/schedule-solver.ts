@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import path from 'node:path';
 import { BrowserWindow, ipcMain } from 'electron';
 import { DB, Lesson, Plan, completeness, hardIssues, partIsAfternoon, lessonKind, offerLoads, offerLocation, offerTeachers, offerTeacherLabel,
-    roomLabel, shiftTimes, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks } from './core';
+    roomLabel, shiftTimes, teacherAfternoonAvailable, uid, validate, validateDoubleBlocks, fixedOfferIssues } from './core';
 
 export type SearchPhase = 'searching' | 'validating' | 'attendance' | 'optimizing';
 export type SearchEvent = { status: 'candidate'; plan: Plan } | { status: 'progress'; phase: SearchPhase };
@@ -106,23 +106,10 @@ export function setupSolver(win: BrowserWindow, read: () => DB, directory: strin
         if (!offers.length) throw Error('Cadastre ofertas para este período.');
         const fixed = db.plans.find(p => p.id === baseId && p.period === period)?.lessons.filter(l => l.locked) ?? [];
         validateDoubleBlocks(db, offers, fixed);
+        const lockIssues = fixedOfferIssues(db, offers, fixed);
         const issues = hardIssues(db, fixed);
-        if (issues.length) throw Error('Aulas fixadas inválidas. ' + issues.join(' '));
-        for (const offer of offers) {
-            const locks = fixed.filter(l => l.offer === offer.id);
-            const loads = offerLoads(offer);
-            for (const l of locks) {
-                const required = offerLocation(offer,lessonKind(l));
-                if ((required === null ? l.room !== '' : required && l.room !== required) || (lessonKind(l) === 'practice' && Boolean(l.practiceSession) !== Boolean(offer.splitPractice)))
-                    throw Error('Revise a sala ou a sessão das aulas fixadas antes de gerar.');
-            }
-            const total = (kind: 'normal' | 'practice', session?: number) => locks
-                .filter(l => lessonKind(l) === kind && l.practiceSession === session).reduce((n, l) => n + l.length, 0);
-            if (total('normal') > loads.normal || (offer.splitPractice
-                ? [1, 2].some(s => total('practice', s) > loads.practice / 2)
-                : total('practice') > loads.practice))
-                throw Error('Aulas fixadas excedem a carga cadastrada.');
-        }
+        if (lockIssues.length || issues.length)
+            throw Error('Aulas fixadas incompatíveis com a configuração atual.\n' + [...new Set([...lockIssues,...issues])].join('\n'));
         for (const teacher of db.teachers) for (const afternoon of [false, true]) {
             const load = offers.filter(o => offerTeachers(o).includes(teacher.id)).reduce((sum, o) => {
                 const loads = offerLoads(o);

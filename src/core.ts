@@ -216,6 +216,50 @@ function splitBlockConflict(a: Offer, la: Lesson, b: Offer, lb: Lesson): boolean
 export function offerLocation(o: Offer, kind: 'normal' | 'practice'): string | null | undefined {
   return kind === 'practice' ? o.practiceRoom : o.room;
 }
+/** Identifica incompatibilidades de cadeados sem alterar cadastros ou horários. */
+export function fixedOfferIssues(db: DB, offers: Offer[], fixed: Lesson[]): string[] {
+  const issues: string[] = [];
+  const location = (id: string) => {
+    if (!id) return 'Sem local definido';
+    const room = db.rooms.find(r => r.id === id);
+    return room ? roomLabel(room) : 'Local não cadastrado';
+  };
+  const context = (o: Offer, l: Lesson) => {
+    const subject = db.subjects.find(s => s.id === o.subject)?.name || o.subject;
+    const cohort = db.cohorts.find(c => c.id === o.cohort)?.name;
+    const afternoon = lessonIsAfternoon(o,l);
+    const times = shiftTimes(afternoon);
+    const start = times[l.slot]?.split('–')[0];
+    const end = times[l.slot+l.length-1]?.split('–')[1];
+    const when = start && end ? (weekDays[l.day] || 'Dia inválido') + ', ' + start + '–' + end : lessonWhen(l.day,l.slot,afternoon);
+    const kind = lessonKind(l) === 'normal' ? 'Teórica' : l.practiceSession ? 'Prática P' + l.practiceSession : 'Prática sem divisão';
+    return [subject, cohort ? 'Turma ' + cohort : 'Oferta sem turma', kind, when].join(' · ');
+  };
+  for (const o of offers) {
+    const locks = fixed.filter(l=>l.offer===o.id);
+    for (const l of locks) {
+      const required = offerLocation(o,lessonKind(l));
+      if (required === null ? l.room !== '' : required && l.room !== required) {
+        const field = lessonKind(l)==='practice' ? 'Laboratório' : 'Sala';
+        issues.push(context(o,l) + ' — ' + field + ' fixado: ' + location(l.room) + '. Local exigido pela oferta: ' + location(required || '') + '. Destrave a aula e corrija seu local ou revise o cadastro da oferta.');
+      }
+      if (lessonKind(l)==='practice' && Boolean(l.practiceSession)!==Boolean(o.splitPractice)) {
+        issues.push(context(o,l) + ' — A oferta exige ' + (o.splitPractice ? 'práticas divididas em P1 e P2' : 'prática sem divisão de turma') + '. Retire o cadeado para permitir a geração conforme o cadastro.');
+      }
+    }
+    const loads = offerLoads(o);
+    const groups: {kind:'normal'|'practice';session?:number;limit:number}[] = [
+      {kind:'normal',limit:loads.normal},
+      ...(o.splitPractice ? [{kind:'practice' as const,session:1,limit:loads.practice/2},{kind:'practice' as const,session:2,limit:loads.practice/2}] : [{kind:'practice' as const,limit:loads.practice}])
+    ];
+    for (const g of groups) {
+      const lessons = locks.filter(l=>lessonKind(l)===g.kind&&l.practiceSession===g.session);
+      const total = lessons.reduce((n,l)=>n+l.length,0);
+      if (total > g.limit) issues.push(context(o,lessons[0]) + ' — Carga fixada: ' + total + ' períodos; carga cadastrada: ' + g.limit + '. Aulas envolvidas: ' + lessons.map(l=>lessonWhen(l.day,l.slot,lessonIsAfternoon(o,l))).join('; ') + '. Retire os cadeados excedentes ou confira a carga da oferta.');
+    }
+  }
+  return issues;
+}
 export function lessonKind(l: Lesson): 'normal' | 'practice' {
   return l.kind === 'practice' ? 'practice' : 'normal';
 }

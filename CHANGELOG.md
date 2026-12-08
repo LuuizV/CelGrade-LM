@@ -2,6 +2,11 @@
 
 O histórico completo exibido no aplicativo está em [changelog.json](changelog.json).
 
+## 1.7.4 — Diagnóstico de aulas fixadas
+
+- Identificação das aulas incompatíveis com sala, divisão prática ou carga cadastrada, com orientações para corrigir.
+- Diagnóstico de geração persistente até o fechamento do aviso, sem alteração das regras de geração.
+
 ## 1.7.3 — Distribuição teórica e professores duplos
 
 ### Corrigido

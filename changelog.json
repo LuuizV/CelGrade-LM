@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.7.4",
+    "date": "2026-12-08",
+    "title": "Diagnóstico de aulas fixadas",
+    "changes": {
+      "Melhorado": [
+        "Erros de cadeados identificam a disciplina, turma, horário, local atual, local exigido e configuração das sessões práticas.",
+        "Diagnósticos de geração permanecem disponíveis até serem fechados; regras e dados permanecem inalterados."
+      ]
+    }
+  },
+  {
     "version": "1.7.3",
     "date": "2026-12-07",
     "title": "Distribuição teórica e professores duplos",

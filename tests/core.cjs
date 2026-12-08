@@ -373,3 +373,20 @@ test('professores duplos: disponibilidade comum, choque e cadeados',()=>{
  d.teachers[0].available=Array.from({length:30},(_,i)=>Number(i<2));
  assert.throws(()=>C.generate(d,o.period,undefined,1),/Não existe grade viável/);
 });
+
+test('diagnóstico de cadeados identifica oferta, turma, horário e local, sem modificar dados',()=>{
+ const d=demo(),o=d.offers[0]; Object.assign(o,{room:'r1',practiceRoom:null,practiceLoad:2});
+ const a={id:'a',offer:o.id,day:1,slot:2,length:2,room:'r2',locked:true};
+ const b={id:'b',offer:o.id,day:2,slot:4,length:2,room:'r1',kind:'practice',practiceSession:1,locked:true};
+ const before=JSON.stringify(d), locks=[a,b],snapshot=JSON.stringify(locks);
+ const issues=C.fixedOfferIssues(d,[o],locks);
+ assert.equal(issues.length,3);
+ assert(issues.some(x=>x.includes(d.subjects[0].name)&&x.includes(d.cohorts[0].name)&&x.includes('Terça-feira')&&x.includes('09:20–11:00')&&x.includes(d.rooms[1].name)&&x.includes(d.rooms[0].name)));
+ assert(issues.some(x=>x.includes('Prática P1')&&x.includes('Sem local definido')));
+ assert(issues.some(x=>x.includes('prática sem divisão de turma')));
+ assert.equal(JSON.stringify(d),before);assert.equal(JSON.stringify(locks),snapshot);
+ Object.assign(o,{room:'',practiceRoom:'',splitPractice:true,load:6,practiceLoad:4});
+ assert.deepEqual(C.fixedOfferIssues(d,[o],locks),[]);
+ const extra={...a,id:'c',day:3};
+ assert(C.fixedOfferIssues(d,[o],[a,extra]).some(x=>x.includes('Carga fixada: 4 períodos; carga cadastrada: 2')));
+});
